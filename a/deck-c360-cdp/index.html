@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="ko" class="deck" data-mode="deck">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>○○리테일 | Customer 360과 Composable CDP</title>
+<style>
+/* 공통 디자인 토큰과 컴포넌트. 모든 모듈이 이 파일 하나를 공유한다.
+   모듈 전용 스타일은 modules/<id>/module.css 에 [data-mod="<id>"] 로 시작하는 선택자로만 쓴다. */
+:root{
+  color-scheme: light dark;
+  --bg: light-dark(#eef2f7,#070d18);
+  --stage: light-dark(#f8fafc,#0b1322);
+  --panel: light-dark(#ffffff,#111b2e);
+  --panel2: light-dark(#f1f5fa,#162238);
+  --ink: light-dark(#0e1a2b,#e9eff8);
+  --muted: light-dark(#5a6a7f,#93a4ba);
+  --line: light-dark(#d9e2ed,#24324b);
+  --sf: #29b5e8;
+  --sf-deep: light-dark(#11567f,#7fd3f2);
+  --sf-soft: light-dark(#e3f5fc,#0f2b3d);
+  --alt: light-dark(#7a6d9e,#ab9fd0);
+  --alt-soft: light-dark(#efecf6,#231f36);
+  --warn: #ff9f36;
+  --warn-soft: light-dark(#fff1e2,#33230f);
+  --bad: #d45b90;
+  --bad-soft: light-dark(#fbe7f0,#331626);
+  --ok: light-dark(#138a5e,#4fd1a0);
+  --ok-soft: light-dark(#e2f5ed,#0f2e22);
+  --code-bg: light-dark(#0f1b2d,#060b14);
+  --font: "Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,-apple-system,sans-serif;
+  --mono: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font)}
+html.deck,html.deck body{overflow:hidden}
+img,svg{max-width:100%;height:auto}
+p{margin:0}
+
+/* 1600x900 무대. engine.js가 창 크기에 맞춰 scale 한다 */
+.stage{position:fixed;left:50%;top:50%;width:1600px;height:900px;transform-origin:center center;background:var(--stage);overflow:hidden;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.18)}
+.slide{position:absolute;inset:0 0 56px 0;padding:52px 72px 24px;opacity:0;visibility:hidden;transition:opacity .45s ease,visibility .45s}
+.slide.active{opacity:1;visibility:visible}
+
+.kicker{font-size:17px;font-weight:650;letter-spacing:.02em;color:var(--sf-deep);margin:0 0 10px}
+h1{font-size:62px;line-height:1.22;margin:0;font-weight:800;letter-spacing:-.02em}
+h2{font-size:40px;line-height:1.3;margin:0 0 26px;font-weight:750;letter-spacing:-.015em}
+h3{font-size:24px;margin:0 0 12px;font-weight:750}
+.lead{font-size:22px;line-height:1.55;color:var(--muted);margin:-12px 0 26px}
+.muted{color:var(--muted)}
+.foot{position:absolute;left:72px;right:72px;bottom:12px;font-size:13px;color:var(--muted);line-height:1.5}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.soft{background:var(--panel2);border:1px solid var(--line);border-radius:12px}
+.pad{padding:22px 26px}
+.row{display:flex;gap:20px}
+.grid{display:grid;gap:20px}
+.hl{color:var(--sf-deep);font-weight:750}
+.warn-t{color:var(--warn);font-weight:750}
+.bad-t{color:var(--bad);font-weight:750}
+.ok-t{color:var(--ok);font-weight:750}
+.status{font-size:14px;font-weight:650;color:var(--muted)}
+.status b{color:var(--sf-deep)}
+.status.pre b{color:var(--alt)}
+.tag{display:inline-block;font-size:14px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--sf-soft);color:var(--sf-deep)}
+.tag.alt{background:var(--alt-soft);color:var(--alt)}
+.note{font-size:18px;line-height:1.55}
+.sample{font-size:13px;color:var(--muted);font-weight:600}
+
+/* 코드 블록 */
+.code{margin:0;padding:18px 22px;border-radius:12px;background:var(--code-bg);color:#d6e4f5;font:15px/1.6 var(--mono);white-space:pre;overflow:hidden}
+.code .k{color:#7fd3f2;font-weight:700}
+.code .s{color:#f4c27a}
+.code .c{color:#7b8ba3}
+.code .f{color:#c3a6ff}
+.code .n{color:#8de0b4}
+
+/* 대화 말풍선 */
+.msg{max-width:88%;padding:14px 18px;border-radius:16px;font-size:19px;line-height:1.5}
+.msg.user{margin-left:auto;background:var(--sf);color:#fff;border-bottom-right-radius:4px}
+.msg.bot{background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg .who{display:block;font-size:13px;font-weight:700;opacity:.75;margin-bottom:4px}
+
+/* 표 */
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+.tbl th,.tbl td{padding:11px 14px;text-align:left;font-size:17px;border-bottom:1px solid var(--line)}
+.tbl th{font-size:14px;color:var(--muted);font-weight:700}
+.tbl tr.hide{display:none}
+.masked{color:var(--muted);font-family:var(--mono)}
+
+/* 역할 전환 버튼 */
+.roles{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.roles button{font:inherit;font-size:16px;font-weight:650;padding:9px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+.roles button.on{background:var(--sf);border-color:var(--sf);color:#fff}
+.roles button:focus-visible{outline:2px solid var(--sf);outline-offset:2px}
+
+/* 공통 모션: 등장 애니메이션은 아래 클래스만 쓴다(썸네일·정적 모드에서 최종 상태로 고정됨) */
+.rise{opacity:0;transform:translateY(22px)}
+.slide.active .rise{animation:rise .7s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:var(--d,0s)}
+@keyframes rise{to{opacity:1;transform:none}}
+.pop{opacity:0;transform:scale(.85)}
+.slide.active .pop{animation:pop .55s cubic-bezier(.3,1.4,.5,1) forwards;animation-delay:var(--d,0s)}
+@keyframes pop{to{opacity:1;transform:none}}
+.fade{opacity:0}
+.slide.active .fade{animation:fadeIn .8s ease forwards;animation-delay:var(--d,0s)}
+@keyframes fadeIn{to{opacity:1}}
+.draw{stroke-dasharray:var(--len,1200);stroke-dashoffset:var(--len,1200)}
+.slide.active .draw{animation:draw 1.4s ease forwards;animation-delay:var(--d,0s)}
+@keyframes draw{to{stroke-dashoffset:0}}
+.grow{width:0}
+.slide.active .grow{animation:grow 1.2s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:var(--d,0s)}
+@keyframes grow{to{width:var(--w,100%)}}
+.flow{stroke-dasharray:6 12}
+.slide.active .flow{animation:flow 1.1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-36}}
+.slide.active .floaty{animation:floaty 5s ease-in-out infinite;animation-delay:var(--fd,0s)}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.slide.active .pulse{animation:pulse 2.4s ease-in-out infinite;animation-delay:var(--pd,0s)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+/* JS가 단계적으로 켜는 요소: .step 은 .lit 이 붙으면 강조 */
+.step{transition:opacity .35s ease,border-color .35s ease,background .35s ease,color .35s ease}
+
+/* 정적 모드(?static, 썸네일, 동작 줄이기 설정): 모든 애니메이션을 최종 상태로 */
+html.static *,.thumb *{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;animation-iteration-count:1!important}
+@media (prefers-reduced-motion: reduce){*{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;animation-iteration-count:1!important}}
+
+/* 하단 섹션 내비게이터 */
+.nav{position:absolute;left:0;right:0;bottom:0;height:56px;border-top:1px solid var(--line);background:var(--panel);display:flex;align-items:center;gap:22px;padding:0 24px;font-size:14px;z-index:5}
+.nav .count{color:var(--muted);min-width:64px;font-variant-numeric:tabular-nums}
+.nav .secs{display:flex;flex:1;gap:10px;min-width:0}
+.nav .sec{flex:var(--n,1);min-width:96px;display:flex;flex-direction:column;gap:6px;cursor:pointer;border:0;background:none;padding:6px 4px;color:var(--muted);font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav .sec .bar{height:4px;border-radius:4px;display:flex;gap:3px}
+.nav .sec .bar i{flex:1;background:var(--line);border-radius:3px}
+.nav .sec .bar i.on{background:var(--sf)}
+.nav .sec.cur{color:var(--ink);font-weight:700}
+.nav .arrows{display:flex;gap:6px}
+.nav .arrows button{width:36px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font-size:16px;cursor:pointer}
+.nav button:focus-visible{outline:2px solid var(--sf);outline-offset:2px}
+
+/* 전체 보기(G 키) */
+.overview{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:28px clamp(16px,4vw,40px)}
+.overview[hidden]{display:none}
+.overview h3{font-size:18px;margin:22px 0 10px;color:var(--muted)}
+.ov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.thumb-card{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0;cursor:pointer;text-align:left;font:inherit;color:inherit;overflow:hidden}
+.thumb-card:focus-visible{outline:2px solid var(--sf)}
+.thumb-card .cap{display:block;padding:8px 12px;font-size:14px;font-weight:650;line-height:1.35}
+.thumb{display:block;position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:var(--stage)}
+.thumb .scaler{display:block;position:absolute;left:0;top:0;width:1600px;height:844px;transform-origin:0 0}
+.thumb .slide{opacity:1;visibility:visible}
+
+/* 표지 / 순서 / 다음 단계 (core) */
+[data-mod="core"] .cover-left{position:relative;z-index:2;width:60%;padding-top:150px}
+[data-mod="core"] .cover-sub{font-size:25px;line-height:1.5;color:var(--muted);margin-top:26px}
+[data-mod="core"] .cover-by{margin-top:52px;font-size:20px}
+[data-mod="core"] .cover-by span{color:var(--muted)}
+[data-mod="core"] .cover-art{position:absolute;right:20px;top:40px;width:700px;height:700px}
+[data-mod="core"] .cover-art .spin{transform-origin:350px 350px}
+[data-mod="core"].active .spin{animation:spin 60s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+[data-mod="core"] .agenda{display:flex;flex-direction:column;gap:14px;margin-top:8px}
+[data-mod="core"] .ag{display:grid;grid-template-columns:64px 1fr 120px;align-items:center;gap:20px;padding:18px 26px}
+[data-mod="core"] .ag .no{font-size:30px;font-weight:800;color:var(--sf)}
+[data-mod="core"] .ag b{font-size:25px;display:block;margin-bottom:4px}
+[data-mod="core"] .ag p{font-size:18px;color:var(--muted);line-height:1.45}
+[data-mod="core"] .ag .min{text-align:right;font-size:18px;font-weight:700;color:var(--muted)}
+[data-mod="core"] .ag-total{margin-top:18px;font-size:18px;color:var(--muted)}
+[data-mod="core"] .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px;margin-top:10px}
+[data-mod="core"] .next .panel{padding:28px 30px;min-height:240px}
+[data-mod="core"] .next .no{width:44px;height:44px;border-radius:50%;background:var(--sf);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;margin-bottom:18px}
+[data-mod="core"] .next b{font-size:24px;display:block;margin-bottom:10px}
+[data-mod="core"] .next p{font-size:19px;line-height:1.55;color:var(--muted)}
+
+/* c360 모듈 전용. 모든 선택자는 [data-mod="c360"] 로 시작한다. */
+
+/* 흩어진 기록 → 프로필 */
+[data-mod="c360"] .cs-wrap{position:relative;height:500px}
+[data-mod="c360"] .cs-src{position:absolute;width:300px;padding:18px 22px;border-radius:14px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px;opacity:0}
+[data-mod="c360"] .cs-src small{font-size:14px;font-weight:700;color:var(--sf-deep)}
+[data-mod="c360"] .cs-src b{font-size:21px}
+[data-mod="c360"] .cs-src span{font-size:15px;color:var(--muted)}
+[data-mod="c360"] .cs-a{left:0;top:10px}
+[data-mod="c360"] .cs-b{left:0;top:270px}
+[data-mod="c360"] .cs-c{right:0;top:10px}
+[data-mod="c360"] .cs-d{right:0;top:270px}
+[data-mod="c360"].active .cs-a{animation:csIn .7s ease forwards .3s, csL 1s ease forwards 1.3s}
+[data-mod="c360"].active .cs-b{animation:csIn .7s ease forwards .45s, csL 1s ease forwards 1.4s}
+[data-mod="c360"].active .cs-c{animation:csIn .7s ease forwards .6s, csR 1s ease forwards 1.5s}
+[data-mod="c360"].active .cs-d{animation:csIn .7s ease forwards .75s, csR 1s ease forwards 1.6s}
+@keyframes csIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes csL{to{opacity:1;transform:translateX(60px)}}
+@keyframes csR{to{opacity:1;transform:translateX(-60px)}}
+[data-mod="c360"] .cs-prof{position:absolute;left:50%;top:20px;width:560px;margin-left:-280px;padding:26px 30px;border:2px solid var(--sf);opacity:0;transform:scale(.9)}
+[data-mod="c360"].active .cs-prof{animation:pop .6s cubic-bezier(.3,1.4,.5,1) forwards 2s}
+[data-mod="c360"] .cs-name{font:800 30px var(--mono);margin:12px 0 16px}
+[data-mod="c360"] .cs-rows{display:flex;flex-direction:column;gap:10px}
+[data-mod="c360"] .cs-rows div{display:grid;grid-template-columns:110px 1fr;gap:12px;font-size:18px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+[data-mod="c360"] .cs-rows span{color:var(--muted)}
+[data-mod="c360"] .cs-claim{font-size:22px;font-weight:700;text-align:center;margin-top:-30px}
+
+/* ID 그래프 */
+[data-mod="c360"] .ci-wrap{display:grid;grid-template-columns:900px 1fr;gap:28px}
+[data-mod="c360"] .ci-graph{position:relative;height:540px}
+[data-mod="c360"] .ci-graph svg{position:absolute;left:20px;top:20px;width:860px;height:500px}
+[data-mod="c360"] .ci-e{stroke-dasharray:320;stroke-dashoffset:320}
+[data-mod="c360"].active .ci-e{animation:draw .7s ease forwards;animation-delay:calc(.8s + var(--i) * .45s)}
+[data-mod="c360"] .ci-n{position:absolute;width:220px;padding:14px 16px;border-radius:14px;background:var(--panel2);border:1.5px solid var(--line);text-align:center}
+[data-mod="c360"] .ci-n small{display:block;font-size:14px;color:var(--muted)}
+[data-mod="c360"] .ci-n b{font:750 20px var(--mono)}
+[data-mod="c360"] .ci-gold{width:240px;background:var(--sf);border-color:var(--sf);color:#fff;opacity:0;transform:scale(.85)}
+[data-mod="c360"] .ci-gold small{color:#fff;opacity:.9}
+[data-mod="c360"].active .ci-gold{animation:pop .6s cubic-bezier(.3,1.4,.5,1) forwards 3.2s}
+[data-mod="c360"] .ci-rules{display:flex;flex-direction:column;gap:10px}
+[data-mod="c360"] .ci-r{padding:13px 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);opacity:.4}
+[data-mod="c360"] .ci-r b{display:block;font-size:18px;margin-bottom:4px}
+[data-mod="c360"] .ci-r p{font-size:15px;line-height:1.45;color:var(--muted)}
+[data-mod="c360"] .ci-r.lit{opacity:1;border-color:var(--sf)}
+[data-mod="c360"] .ci-rules .note{font-size:15px}
+[data-mod="c360"] .ow-cap{font-size:16px;font-weight:700;color:var(--muted);margin-bottom:4px}
+
+/* 파이프라인 */
+[data-mod="c360"] .cp-wrap{display:grid;grid-template-columns:220px 250px 330px 1fr;gap:22px;align-items:start}
+[data-mod="c360"] .cp-src{display:flex;flex-direction:column;gap:12px;padding-top:40px}
+[data-mod="c360"] .cp-s{padding:13px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:17px;font-weight:650}
+[data-mod="c360"] .cp-ing{display:flex;flex-direction:column;gap:20px;padding-top:80px}
+[data-mod="c360"] .cp-i{padding:18px;border-radius:12px;background:var(--sf-soft);border:1.5px solid var(--sf)}
+[data-mod="c360"] .cp-i b{display:block;font-size:18px}
+[data-mod="c360"] .cp-i small{font-size:14px;color:var(--muted)}
+[data-mod="c360"] .cp-sf{padding:16px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+[data-mod="c360"] .cp-sf-t{font-size:16px;font-weight:800;color:var(--sf-deep)}
+[data-mod="c360"] .cp-l{padding:14px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+[data-mod="c360"] .cp-l b{display:block;font-size:18px}
+[data-mod="c360"] .cp-l span{font-size:15px;color:var(--muted)}
+[data-mod="c360"] .cp-gold{background:var(--sf);border-color:var(--sf);color:#fff}
+[data-mod="c360"] .cp-gold span{color:#fff;opacity:.9}
+[data-mod="c360"] .cp-dt{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--sf-deep);padding-left:14px}
+[data-mod="c360"] .cp-dt i{width:10px;height:10px;border-radius:50%;background:var(--sf)}
+[data-mod="c360"] .cp-code{display:flex;flex-direction:column;gap:12px}
+[data-mod="c360"] .cp-code .code{font-size:14px;line-height:1.55}
+[data-mod="c360"] .cp-code .note{font-size:16px}
+
+/* 권한 */
+[data-mod="c360"] .cg-wrap{display:grid;grid-template-columns:1fr 420px;gap:26px}
+[data-mod="c360"] .cg-tbl td{font-size:16px}
+[data-mod="c360"] .cg-tbl td.ph{font-family:var(--mono);font-size:15px}
+[data-mod="c360"] .cg-count{margin-top:12px;font-size:16px;font-weight:650;color:var(--sf-deep)}
+[data-mod="c360"] .cg-rules{display:flex;flex-direction:column;gap:12px}
+[data-mod="c360"] .cg-r{padding:16px 18px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);opacity:.45}
+[data-mod="c360"] .cg-r b{display:block;font-size:19px;margin-bottom:4px}
+[data-mod="c360"] .cg-r p{font-size:16px;line-height:1.5;color:var(--muted)}
+[data-mod="c360"] .cg-r.lit{opacity:1;border-color:var(--sf);background:var(--sf-soft)}
+
+/* 쓰는 곳 */
+[data-mod="c360"] .cu-wrap{position:relative;height:500px}
+[data-mod="c360"] .cu-lines{position:absolute;inset:0;width:100%;height:480px}
+[data-mod="c360"] .cu-core{position:absolute;left:50%;top:170px;width:380px;margin-left:-190px;padding:24px;border-radius:18px;background:var(--sf);color:#fff;text-align:center;z-index:1}
+[data-mod="c360"] .cu-core b{display:block;font:800 28px var(--mono)}
+[data-mod="c360"] .cu-core small{font-size:16px;opacity:.9}
+[data-mod="c360"] .cu-c{position:absolute;width:380px;padding:20px 24px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+[data-mod="c360"] .cu-c b{display:block;font-size:21px;margin-bottom:6px}
+[data-mod="c360"] .cu-c p{font-size:17px;line-height:1.5;color:var(--muted)}
+
+/* cdp 모듈 전용. 모든 선택자는 [data-mod="cdp"] 로 시작한다. */
+
+/* 여섯 가지 일 */
+[data-mod="cdp"] .cj-wrap{display:grid;grid-template-columns:1fr 400px;gap:30px}
+[data-mod="cdp"] .cj-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+[data-mod="cdp"] .cj{padding:22px 22px;border-radius:14px;background:var(--panel);border:1.5px solid var(--line);min-height:200px;opacity:.45}
+[data-mod="cdp"] .cj b{display:inline-flex;width:36px;height:36px;border-radius:50%;background:var(--panel2);align-items:center;justify-content:center;font-size:17px;margin-bottom:12px}
+[data-mod="cdp"] .cj h3{font-size:22px;margin:0 0 8px}
+[data-mod="cdp"] .cj p{font-size:16px;line-height:1.5;color:var(--muted)}
+[data-mod="cdp"] .cj.lit{opacity:1;border-color:var(--sf)}
+[data-mod="cdp"] .cj.lit b{background:var(--sf);color:#fff}
+[data-mod="cdp"] .cj-stat{padding:28px 30px}
+[data-mod="cdp"] .cj-n{font-size:96px;font-weight:800;line-height:1;color:var(--warn);font-variant-numeric:tabular-nums}
+[data-mod="cdp"] .cj-n2{color:var(--bad)}
+
+/* 패키지 vs Composable */
+[data-mod="cdp"] .cv-wrap{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+[data-mod="cdp"] .cv-col{padding:22px 26px}
+[data-mod="cdp"] .cv-svg{width:100%;height:290px;margin:10px 0 8px;color:var(--ink)}
+[data-mod="cdp"] .cv-cp{fill:var(--alt);opacity:0}
+[data-mod="cdp"].active .cv-cp{animation:cvCopy 3.6s ease-in-out infinite}
+@keyframes cvCopy{0%,15%{opacity:0;transform:translateY(-14px)}35%,85%{opacity:.9;transform:none}100%{opacity:0}}
+[data-mod="cdp"] .cv-pts{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+[data-mod="cdp"] .cv-pts li{font-size:17px;line-height:1.45;color:var(--muted)}
+[data-mod="cdp"] .cv-pts.ok li{color:var(--ink)}
+[data-mod="cdp"] .cv-pts.ok li::marker{color:var(--sf)}
+
+/* 참조 구조 */
+[data-mod="cdp"] .ca-wrap{position:relative;display:grid;grid-template-columns:270px 260px 340px 1fr;column-gap:50px;row-gap:12px;align-items:start}
+[data-mod="cdp"] .ca-col,[data-mod="cdp"] .ca-sf{position:relative}
+[data-mod="cdp"] .ca-flow::after{content:"";position:absolute;right:-44px;top:50%;width:38px;height:3px;background:repeating-linear-gradient(90deg,var(--sf) 0 6px,transparent 6px 12px)}
+[data-mod="cdp"] .ca-flow::before{content:"";position:absolute;right:-48px;top:calc(50% - 5px);border-left:9px solid var(--sf);border-top:6px solid transparent;border-bottom:6px solid transparent}
+[data-mod="cdp"] .ca-hd{grid-column:1 / -1;display:grid;grid-template-columns:270px 260px 340px 1fr;column-gap:50px;padding:10px 0;border-radius:10px;background:var(--panel2);font-size:15px;font-weight:750;text-align:center}
+[data-mod="cdp"] .ca-col{display:flex;flex-direction:column;gap:10px}
+[data-mod="cdp"] .ca-s{padding:11px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:16px;font-weight:650}
+[data-mod="cdp"] .ca-ext{border-style:dashed;color:var(--muted)}
+[data-mod="cdp"] .ca-ing{padding-top:30px;gap:16px}
+[data-mod="cdp"] .ca-i{padding:14px 16px;border-radius:12px;background:var(--sf-soft);border:1.5px solid var(--sf)}
+[data-mod="cdp"] .ca-i b{display:block;font-size:17px}
+[data-mod="cdp"] .ca-i small{font-size:14px;color:var(--muted)}
+[data-mod="cdp"] .ca-sf{padding:14px;border-radius:16px;background:var(--sf-deep);display:flex;flex-direction:column;gap:10px}
+[data-mod="cdp"] .ca-l{padding:13px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+[data-mod="cdp"] .ca-l b{display:block;font-size:17px}
+[data-mod="cdp"] .ca-l span{font-size:14px;color:var(--muted)}
+[data-mod="cdp"] .ca-gold{background:var(--sf);border-color:var(--sf);color:#fff}
+[data-mod="cdp"] .ca-gold span{color:#fff;opacity:.9}
+[data-mod="cdp"] .ca-gov{font-size:13px;font-weight:700;color:light-dark(#e3f5fc,#0b1322);text-align:center;padding:4px}
+[data-mod="cdp"] .ca-o{padding:12px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+[data-mod="cdp"] .ca-o b{display:block;font-size:17px}
+[data-mod="cdp"] .ca-o small{font-size:14px;color:var(--muted)}
+[data-mod="cdp"] .ca-phase{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+[data-mod="cdp"] .ca-ph{padding:14px 18px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);opacity:.4;display:flex;gap:12px;align-items:center}
+[data-mod="cdp"] .ca-ph b{font-size:17px;color:var(--sf-deep);white-space:nowrap}
+[data-mod="cdp"] .ca-ph span{font-size:16px}
+[data-mod="cdp"] .ca-ph.lit{opacity:1;border-color:var(--sf)}
+
+/* 생애 단계 */
+[data-mod="cdp"] .cl-wrap{display:grid;grid-template-columns:860px 1fr;gap:30px}
+[data-mod="cdp"] .cl-ring{position:relative;height:540px}
+[data-mod="cdp"] .cl-st{position:absolute;width:320px;padding:18px 22px;border-radius:14px;background:var(--panel);border:1.5px solid var(--line);opacity:.45}
+[data-mod="cdp"] .cl-st b{display:block;font-size:24px;margin-bottom:6px}
+[data-mod="cdp"] .cl-st p{font-size:16px;line-height:1.5;margin-bottom:8px}
+[data-mod="cdp"] .cl-st small{font-size:14px;font-weight:700;color:var(--sf-deep)}
+[data-mod="cdp"] .cl-st.lit{opacity:1;border-color:var(--sf);box-shadow:0 8px 24px rgba(41,181,232,.18)}
+[data-mod="cdp"] .cl-arc{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px}
+[data-mod="cdp"].active .cl-c{transform-origin:150px 150px;animation:spinC 24s linear infinite}
+@keyframes spinC{to{transform:rotate(360deg)}}
+[data-mod="cdp"] .cl-mid{position:absolute;left:50%;top:50%;width:200px;margin:-44px 0 0 -100px;text-align:center}
+[data-mod="cdp"] .cl-mid b{display:block;font-size:22px}
+[data-mod="cdp"] .cl-mid small{font:600 15px var(--mono);color:var(--muted)}
+[data-mod="cdp"] .cl-side{display:flex;flex-direction:column;gap:16px}
+[data-mod="cdp"] .cl-side .code{font-size:14px;line-height:1.55}
+[data-mod="cdp"] .cl-side .note{font-size:17px}
+
+/* 활성화 */
+[data-mod="cdp"] .cx-wrap{display:grid;grid-template-columns:330px 1fr 260px;gap:30px;align-items:center}
+[data-mod="cdp"] .cx-seg{padding:26px 28px}
+[data-mod="cdp"] .cx-n{font-size:64px;font-weight:800;margin:14px 0 4px;font-variant-numeric:tabular-nums}
+[data-mod="cdp"] .cx-n small{font-size:22px;color:var(--muted)}
+[data-mod="cdp"] .cx-pipes{display:flex;flex-direction:column;gap:14px}
+[data-mod="cdp"] .cx-p{padding:18px 22px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel);opacity:.4;position:relative}
+[data-mod="cdp"] .cx-p b{display:block;font-size:21px;margin-bottom:4px}
+[data-mod="cdp"] .cx-p span{font-size:17px;line-height:1.5;color:var(--muted)}
+[data-mod="cdp"] .cx-p.lit{opacity:1;border-color:var(--sf)}
+[data-mod="cdp"] .cx-chs{display:flex;flex-direction:column;gap:10px}
+[data-mod="cdp"] .cx-ch{padding:13px 16px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-size:17px;font-weight:650;text-align:center}
+[data-mod="cdp"] .cx-loop{margin-top:26px;padding:16px 22px;border-radius:12px;border:1.5px dashed var(--sf);font-size:19px;color:var(--sf-deep);text-align:center}
+
+/* intro 모듈 전용. 모든 선택자는 [data-mod="intro"] 로 시작한다(빌드가 검사). */
+
+/* 플랫폼 */
+[data-mod="intro"] .ip-wrap{display:grid;grid-template-columns:500px 1fr;gap:36px}
+[data-mod="intro"] .ip-points{display:flex;flex-direction:column;gap:16px;padding-top:6px}
+[data-mod="intro"] .ip-pt{border-left:4px solid var(--sf);padding:4px 0 4px 18px}
+[data-mod="intro"] .ip-pt b{display:block;font-size:21px;margin-bottom:6px}
+[data-mod="intro"] .ip-pt p{font-size:17px;line-height:1.55;color:var(--muted)}
+[data-mod="intro"] .ip-arch{position:relative;height:540px}
+[data-mod="intro"] .ip-cloud{position:absolute;left:0;right:0;top:0;height:86px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 22px}
+[data-mod="intro"] .ip-cloud b{font-size:19px;margin-right:auto}
+[data-mod="intro"] .ip-cloud span{font-size:15px;font-weight:650;padding:6px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+[data-mod="intro"] .ip-wh{position:absolute;top:130px;width:218px;height:170px;border-radius:14px;background:var(--sf-soft);border:2px solid var(--sf);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+[data-mod="intro"] .ip-wh b{font-size:19px;line-height:1.3;padding:0 10px}
+[data-mod="intro"] .ip-wh small{font-size:14px;color:var(--sf-deep);font-weight:650}
+[data-mod="intro"] .ip-wh i{width:14px;height:14px;border-radius:50%;background:var(--sf)}
+[data-mod="intro"] .ip-lines{position:absolute;left:0;top:0;width:920px;height:540px;pointer-events:none}
+[data-mod="intro"] .ip-store{position:absolute;left:0;right:0;top:360px;height:110px;border-radius:14px;background:var(--sf);color:#fff;display:flex;align-items:center;gap:16px;padding:0 24px}
+[data-mod="intro"] .ip-store b{font-size:24px;margin-right:auto}
+[data-mod="intro"] .ip-files{display:flex;gap:10px}
+[data-mod="intro"] .ip-files span{font-size:15px;font-weight:650;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35)}
+[data-mod="intro"] .ip-gov{position:absolute;left:0;right:0;top:486px;height:54px;display:flex;gap:12px}
+[data-mod="intro"] .ip-gov span{flex:1;display:flex;align-items:center;gap:10px;padding:0 18px;border-radius:12px;border:1.5px dashed var(--sf);font-size:16px;color:var(--muted)}
+[data-mod="intro"] .ip-gov b{color:var(--sf-deep)}
+
+/* 웨어하우스 하루 */
+[data-mod="intro"] .iw-wrap{display:grid;grid-template-columns:1fr 400px;gap:28px}
+[data-mod="intro"] .iw-day{padding:22px 26px;--t:0}
+[data-mod="intro"] .iw-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+[data-mod="intro"] .iw-head b{font-size:20px}
+[data-mod="intro"] .iw-clock{font:700 26px var(--mono);color:var(--sf-deep)}
+[data-mod="intro"] .iw-axis{display:flex;justify-content:space-between;margin-left:220px;font-size:13px;color:var(--muted);margin-bottom:8px}
+[data-mod="intro"] .iw-lanes{position:relative;display:flex;flex-direction:column;gap:22px}
+[data-mod="intro"] .iw-lane{display:grid;grid-template-columns:220px 1fr;align-items:center}
+[data-mod="intro"] .iw-name b{display:block;font-size:18px}
+[data-mod="intro"] .iw-name small{font-size:14px;color:var(--muted)}
+[data-mod="intro"] .iw-track{position:relative;height:36px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+[data-mod="intro"] .iw-track i{position:absolute;top:4px;bottom:4px;border-radius:5px;background:var(--sf);
+  left:calc(var(--s) * 100% / 24);
+  width:calc(clamp(0, var(--t) - var(--s), var(--e) - var(--s)) * 100% / 24)}
+[data-mod="intro"] .iw-track i.iw-x2{top:-9px;bottom:auto;height:7px;background:var(--warn)}
+[data-mod="intro"] .iw-head-line{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink);opacity:.55;left:calc(220px + (100% - 220px) * var(--t) / 24)}
+[data-mod="intro"] .iw-legend{display:flex;gap:26px;margin-top:24px;font-size:15px;color:var(--muted)}
+[data-mod="intro"] .iw-legend i{display:inline-block;width:22px;height:10px;border-radius:3px;background:var(--sf);margin-right:8px;vertical-align:1px}
+[data-mod="intro"] .iw-legend i.x2{background:var(--warn)}
+[data-mod="intro"] .iw-side{display:flex;flex-direction:column;gap:16px}
+[data-mod="intro"] .iw-total{font-size:64px;font-weight:800;line-height:1.1;margin:6px 0 8px;font-variant-numeric:tabular-nums}
+[data-mod="intro"] .iw-total small{font-size:22px;font-weight:650;color:var(--muted)}
+[data-mod="intro"] .iw-sub{display:block;font-size:19px;margin-bottom:6px}
+[data-mod="intro"] .iw-side .note{font-size:17px}
+
+/* 튜닝 없음 */
+[data-mod="intro"] .it-wrap{display:grid;grid-template-columns:600px 1fr;gap:40px}
+[data-mod="intro"] .it-cap{font-size:17px;font-weight:700;color:var(--muted);margin-bottom:14px}
+[data-mod="intro"] .it-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+[data-mod="intro"] .it-list li{padding:16px 20px;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+[data-mod="intro"] .it-list span{position:relative;font-size:21px;font-weight:700;align-self:flex-start}
+[data-mod="intro"] .it-list span::after{content:"";position:absolute;left:-4px;top:52%;height:3px;width:0;background:var(--bad);border-radius:2px}
+[data-mod="intro"].active .it-list span::after{animation:strike .5s ease forwards;animation-delay:calc(var(--d) + .5s)}
+@keyframes strike{to{width:calc(100% + 8px)}}
+[data-mod="intro"] .it-list em{font-style:normal;font-size:17px;color:var(--sf-deep);font-weight:600}
+[data-mod="intro"] .it-right{display:flex;flex-direction:column;gap:18px}
+[data-mod="intro"] .it-prune{padding:20px 22px}
+[data-mod="intro"] .it-q{font:600 17px var(--mono);margin-bottom:14px}
+[data-mod="intro"] .it-q .k{color:var(--sf-deep)}
+[data-mod="intro"] .it-q .s{color:var(--warn)}
+[data-mod="intro"] .it-parts{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-bottom:14px}
+[data-mod="intro"] .it-p{padding:10px 4px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);text-align:center}
+[data-mod="intro"] .it-p b{display:block;font-size:16px}
+[data-mod="intro"] .it-p small{font-size:11px;color:var(--muted)}
+[data-mod="intro"].active .it-p:not(.hit){animation:dim .5s ease forwards 1.8s}
+[data-mod="intro"].active .it-p.hit{animation:hitp .5s ease forwards 1.8s}
+@keyframes dim{to{opacity:.3}}
+@keyframes hitp{to{background:var(--sf);border-color:var(--sf);color:#fff}}
+[data-mod="intro"] .it-prune .note{font-size:17px}
+
+/* 비용 */
+[data-mod="intro"] .ic-wrap{display:grid;grid-template-columns:1fr 520px;gap:28px}
+[data-mod="intro"] .ic-mon{padding:26px 30px;--p:0}
+[data-mod="intro"] .ic-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:40px}
+[data-mod="intro"] .ic-head b{font-size:21px}
+[data-mod="intro"] .ic-head span{font-size:16px;color:var(--muted)}
+[data-mod="intro"] .ic-gauge{position:relative;height:30px;border-radius:15px;background:var(--panel2);border:1px solid var(--line)}
+[data-mod="intro"] .ic-fill{position:absolute;left:0;top:0;bottom:0;border-radius:15px;width:calc(var(--p) * 100%);background:linear-gradient(90deg,var(--sf) 0 80%,var(--warn) 80% 100%);background-size:calc(100% / max(var(--p), .01)) 100%}
+[data-mod="intro"] .ic-mk{position:absolute;top:-8px;bottom:-8px;width:2px;background:var(--ink);opacity:.6}
+[data-mod="intro"] .ic-mk span{position:absolute;top:-26px;left:50%;transform:translateX(-50%);font-size:14px;color:var(--muted);font-weight:700}
+[data-mod="intro"] .ic-used{font:800 30px var(--font);margin:16px 0 22px;font-variant-numeric:tabular-nums}
+[data-mod="intro"] .ic-acts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+[data-mod="intro"] .ic-act{padding:16px 18px;border-radius:12px;border:1.5px solid var(--line);opacity:.4}
+[data-mod="intro"] .ic-act b{display:block;font-size:19px;margin-bottom:6px}
+[data-mod="intro"] .ic-act p{font-size:16px;line-height:1.5;color:var(--muted)}
+[data-mod="intro"] .ic-act.lit{opacity:1}
+[data-mod="intro"] .ic-act.lit[data-at="80"]{border-color:var(--warn);background:var(--warn-soft)}
+[data-mod="intro"] .ic-act.lit[data-at="100"]{border-color:var(--bad);background:var(--bad-soft)}
+[data-mod="intro"] .ic-mon .note{font-size:17px}
+[data-mod="intro"] .ic-side{display:flex;flex-direction:column;gap:14px}
+[data-mod="intro"] .ic-sub{display:block;font-size:19px;margin-bottom:6px}
+[data-mod="intro"] .ic-side .note{font-size:17px}
+
+/* 거버넌스 */
+[data-mod="intro"] .ig-wrap{display:grid;grid-template-columns:1fr 560px;gap:28px}
+[data-mod="intro"] .ig-tbl td{font-size:17px}
+[data-mod="intro"] .ig-tbl td.ph{font-family:var(--mono);font-size:16px}
+[data-mod="intro"] .ig-count{margin-top:12px;font-size:16px;font-weight:650;color:var(--sf-deep)}
+[data-mod="intro"] .ig-side{display:flex;flex-direction:column;gap:16px}
+[data-mod="intro"] .ig-side .code{font-size:14px;line-height:1.55}
+[data-mod="intro"] .ig-side .note{font-size:17px}
+
+/* AI */
+[data-mod="intro"] .ia-frame{position:relative;border:2px dashed var(--sf);border-radius:20px;padding:34px 28px 24px;display:grid;grid-template-columns:1fr 1fr;gap:28px}
+[data-mod="intro"] .ia-edge{position:absolute;top:-14px;left:28px;background:var(--stage);padding:0 12px;font-size:16px;font-weight:700;color:var(--sf-deep)}
+[data-mod="intro"] .ia-lane{display:flex;flex-direction:column;gap:14px}
+[data-mod="intro"] .ia-who{font-size:17px;color:var(--muted)}
+[data-mod="intro"] .ia-who b{font-size:22px;color:var(--ink);margin-right:8px}
+[data-mod="intro"] .ia-steps{display:flex;flex-direction:column;gap:10px}
+[data-mod="intro"] .ia-step{padding:13px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:17px;line-height:1.45;opacity:.35}
+[data-mod="intro"] .ia-step b{color:var(--sf-deep);margin-right:6px}
+[data-mod="intro"] .ia-step.lit{opacity:1;border-color:var(--sf)}
+[data-mod="intro"] .ia-note{margin-top:22px;font-size:20px;line-height:1.5}
+
+/* 국내 사례 */
+[data-mod="intro"] .ir-wrap{display:grid;grid-template-columns:1fr 520px;gap:28px}
+[data-mod="intro"] .ir-main{padding:30px 34px;display:flex;flex-direction:column;gap:22px}
+[data-mod="intro"] .ir-q{font-size:30px;font-weight:800;line-height:1.4}
+[data-mod="intro"] .ir-nums{display:flex;align-items:center;gap:26px}
+[data-mod="intro"] .ir-nums>div{display:flex;flex-direction:column}
+[data-mod="intro"] .ir-n{font-size:96px;font-weight:800;line-height:1;color:var(--sf-deep);font-variant-numeric:tabular-nums}
+[data-mod="intro"] .ir-nums small{font-size:17px;color:var(--muted);margin-top:8px}
+[data-mod="intro"] .ir-arrow{width:120px;height:40px}
+[data-mod="intro"] .ir-col{display:flex;flex-direction:column;gap:18px}
+[data-mod="intro"] .ir-big{font-size:46px;font-weight:800;margin:10px 0 6px;line-height:1.1}
+[data-mod="intro"] .ir-big small{font-size:20px;color:var(--muted);font-weight:650}
+[data-mod="intro"] .ir-col .note{font-size:17px}
+
+</style>
+<meta name="robots" content="noindex, nofollow">
+<script>(function(){var x=0,y=0;document.addEventListener('touchstart',function(e){x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});document.addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.5)document.dispatchEvent(new KeyboardEvent('keydown',{key:dx<0?'ArrowRight':'ArrowLeft',bubbles:true}))},{passive:true})})();</script>
+</head>
+<body>
+
+<div class="stage" id="stage">
+<section data-sec="시작" data-title="표지" class="slide" id="core-cover" data-mod="core">
+  <div class="cover-left">
+    <p class="kicker rise">○○리테일 · Snowflake</p>
+    <h1 class="rise" style="--d:.15s">Customer 360과 Composable CDP</h1>
+    <p class="cover-sub rise" style="--d:.4s">고객 데이터를 한곳에 두고 캠페인 도구는 그대로 쓰는 구조</p>
+    <p class="cover-by rise" style="--d:.7s">Snowflake Korea 리테일팀 <span>· 2026-12-15</span></p>
+  </div>
+  <svg class="cover-art" viewBox="0 0 700 700" aria-hidden="true">
+    <g class="spin" fill="none" stroke="var(--sf)">
+      <circle cx="350" cy="350" r="300" stroke-width="1.5" opacity=".25" stroke-dasharray="4 10"/>
+      <circle cx="350" cy="350" r="220" stroke-width="1.5" opacity=".35"/>
+      <circle cx="350" cy="50" r="10" fill="var(--sf)" stroke="none"/>
+      <circle cx="610" cy="500" r="8" fill="var(--sf)" stroke="none" opacity=".7"/>
+      <circle cx="90" cy="500" r="8" fill="var(--sf)" stroke="none" opacity=".7"/>
+    </g>
+    <g stroke="var(--sf)" stroke-width="5" stroke-linecap="round" fill="none">
+      <path class="draw" style="--len:300;--d:.5s" d="M350 210 V490"/>
+      <path class="draw" style="--len:300;--d:.65s" d="M229 280 L471 420"/>
+      <path class="draw" style="--len:300;--d:.8s" d="M229 420 L471 280"/>
+      <path class="draw" style="--len:80;--d:1.1s" d="M320 230 L350 260 L380 230"/>
+      <path class="draw" style="--len:80;--d:1.15s" d="M320 470 L350 440 L380 470"/>
+      <path class="draw" style="--len:80;--d:1.2s" d="M236 316 L262 296 L252 264"/>
+      <path class="draw" style="--len:80;--d:1.25s" d="M464 384 L438 404 L448 436"/>
+      <path class="draw" style="--len:80;--d:1.3s" d="M236 384 L262 404 L252 436"/>
+      <path class="draw" style="--len:80;--d:1.35s" d="M464 316 L438 296 L448 264"/>
+    </g>
+  </svg>
+</section>
+<section data-sec="시작" data-title="오늘 순서" class="slide" id="core-agenda" data-mod="core">
+  <p class="kicker rise">오늘 순서</p>
+  <h2 class="rise" style="--d:.1s">오늘 다룰 내용입니다</h2>
+  <div class="agenda"><div class="ag panel rise" style="--d:0.32s"><span class="no">01</span><div><b>Snowflake 한눈에</b><p>구조와 권한만 짧게 봅니다</p></div><span class="min">3분</span></div><div class="ag panel rise" style="--d:0.44s"><span class="no">02</span><div><b>Customer 360</b><p>흩어진 고객 기록을 한 프로필로 묶고 팀마다 다르게 보여주는 구조</p></div><span class="min">8분</span></div><div class="ag panel rise" style="--d:0.56s"><span class="no">03</span><div><b>Composable CDP</b><p>고객 데이터는 한곳에 두고 캠페인 도구는 그대로 쓰는 구조와 참조 아키텍처</p></div><span class="min">10분</span></div></div>
+  <p class="ag-total rise" style="--d:1s">설명 21분 · 질문은 중간중간 받습니다</p>
+</section>
+<section data-sec="Snowflake 한눈에" data-title="플랫폼 하나에서 저장·처리·AI·거버넌스" class="slide" id="intro-platform" data-mod="intro">
+  <p class="kicker rise">Snowflake 플랫폼</p>
+  <h2 class="rise" style="--d:.1s">저장과 계산이 나뉘어 있어서<br>팀마다 자기 컴퓨팅을 따로 씁니다</h2>
+  <div class="ip-wrap">
+    <div class="ip-points">
+      <div class="ip-pt rise" style="--d:.5s"><b>스토리지</b><p>정형·반정형(JSON)·비정형(PDF, 이미지)을 한곳에 둡니다. 압축과 파일 배치는 Snowflake가 알아서 합니다.</p></div>
+      <div class="ip-pt rise" style="--d:.7s"><b>컴퓨팅</b><p>웨어하우스를 필요한 크기로 바로 띄웁니다. SQL, Python, Java, Scala를 쓰고 CPU·GPU 컨테이너도 돌립니다.</p></div>
+      <div class="ip-pt rise" style="--d:.9s"><b>AI</b><p>LLM과 ML 모델을 데이터 옆에서 돌립니다. 데이터를 외부 AI 서비스로 보내지 않습니다.</p></div>
+      <div class="ip-pt rise" style="--d:1.1s"><b>거버넌스·공유</b><p>권한, 마스킹, 리니지가 처음부터 들어 있고 계열사·파트너와는 복사 없이 공유합니다.</p></div>
+    </div>
+    <div class="ip-arch">
+      <div class="ip-cloud rise" style="--d:.3s"><b>클라우드 서비스</b><span>인증·보안</span><span>메타데이터</span><span>쿼리 최적화</span><span>트랜잭션</span></div>
+      <div class="ip-wh pop" style="--d:.9s;left:0"><i class="pulse" style="--pd:0s"></i><b>적재·변환</b><small>Medium</small></div>
+      <div class="ip-wh pop" style="--d:1.05s;left:234px"><i class="pulse" style="--pd:.6s"></i><b>BI 대시보드</b><small>Small × 멀티 클러스터</small></div>
+      <div class="ip-wh pop" style="--d:1.2s;left:468px"><i class="pulse" style="--pd:1.2s"></i><b>분석·데이터 사이언스</b><small>Large</small></div>
+      <div class="ip-wh pop" style="--d:1.35s;left:702px"><i class="pulse" style="--pd:1.8s"></i><b>AI·에이전트</b><small>X-Small</small></div>
+      <svg class="ip-lines" viewBox="0 0 920 540" aria-hidden="true">
+        <g stroke="var(--sf)" stroke-width="3" fill="none">
+          <path class="flow" d="M109 360 V300"/><path class="flow" d="M343 360 V300"/>
+          <path class="flow" d="M577 360 V300"/><path class="flow" d="M811 360 V300"/>
+        </g>
+        <g stroke="var(--line)" stroke-width="2" fill="none">
+          <path d="M109 130 V86"/><path d="M343 130 V86"/><path d="M577 130 V86"/><path d="M811 130 V86"/>
+        </g>
+      </svg>
+      <div class="ip-store rise" style="--d:.6s">
+        <b>스토리지 하나</b>
+        <div class="ip-files"><span>테이블</span><span>JSON 로그</span><span>PDF·이미지</span><span>Iceberg 테이블</span></div>
+      </div>
+      <div class="ip-gov rise" style="--d:1.6s"><span><b>Horizon</b> 권한 · 마스킹 · 리니지 · 카탈로그</span><span><b>공유</b> 복사 없이 계열사·파트너와</span></div>
+    </div>
+  </div>
+  <p class="foot">출처: Snowflake 소개 자료(2026-12) "Snowflake 아키텍처 개요". 웨어하우스 크기는 설명을 위한 예시입니다.</p>
+</section>
+<section data-sec="Snowflake 한눈에" data-title="권한·마스킹·감사 로그" class="slide" id="intro-governance" data-mod="intro">
+  <p class="kicker rise">보안 · 거버넌스</p>
+  <h2 class="rise" style="--d:.1s">같은 테이블을 열어도<br>역할마다 보이는 행과 컬럼이 다릅니다</h2>
+  <div class="ig-wrap">
+    <div class="ig-demo panel pad rise" style="--d:.3s">
+      <div class="roles" role="group" aria-label="역할 선택">
+        <button type="button" data-role="hq" aria-pressed="false">본사 데이터팀</button>
+        <button type="button" data-role="rm" aria-pressed="false">수도권 지역 매니저</button>
+        <button type="button" data-role="sm" aria-pressed="false">강남점 점장</button>
+        <button type="button" data-role="crm" aria-pressed="false">CRM 발송팀</button>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl ig-tbl">
+          <thead><tr><th>주문일</th><th>매장</th><th>지역</th><th>회원</th><th>연락처</th><th>결제액</th></tr></thead>
+          <tbody>
+            <tr data-region="수도권" data-store="강남점"><td>12-01</td><td>강남점</td><td>수도권</td><td>김*연</td><td class="ph" data-raw="010-2847-1193"></td><td>38,500</td></tr>
+            <tr data-region="수도권" data-store="판교점"><td>12-01</td><td>판교점</td><td>수도권</td><td>이*호</td><td class="ph" data-raw="010-5521-7740"></td><td>12,900</td></tr>
+            <tr data-region="부산·경남" data-store="해운대점"><td>12-01</td><td>해운대점</td><td>부산·경남</td><td>박*진</td><td class="ph" data-raw="010-3398-0062"></td><td>54,000</td></tr>
+            <tr data-region="수도권" data-store="강남점"><td>12-02</td><td>강남점</td><td>수도권</td><td>최*우</td><td class="ph" data-raw="010-7712-4458"></td><td>21,300</td></tr>
+            <tr data-region="대구·경북" data-store="동성로점"><td>12-02</td><td>동성로점</td><td>대구·경북</td><td>정*아</td><td class="ph" data-raw="010-6604-2215"></td><td>9,800</td></tr>
+            <tr data-region="수도권" data-store="판교점"><td>12-02</td><td>판교점</td><td>수도권</td><td>한*수</td><td class="ph" data-raw="010-2290-8831"></td><td>66,700</td></tr>
+            <tr data-region="부산·경남" data-store="서면점"><td>12-03</td><td>서면점</td><td>부산·경남</td><td>윤*희</td><td class="ph" data-raw="010-4183-5507"></td><td>17,400</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="ig-count" role="status" aria-live="polite"></p>
+    </div>
+    <div class="ig-side">
+<pre class="code rise" style="--d:.6s"><span class="c">-- 연락처: CRM 발송팀만 원문</span>
+<span class="k">CREATE MASKING POLICY</span> phone_mask
+  <span class="k">AS</span> (v STRING) <span class="k">RETURNS</span> STRING -&gt;
+  <span class="k">CASE WHEN</span> <span class="f">IS_ROLE_IN_SESSION</span>(<span class="s">'CRM_SENDER'</span>)
+       <span class="k">THEN</span> v
+       <span class="k">ELSE</span> <span class="f">REGEXP_REPLACE</span>(v, <span class="s">'-[0-9]{4}-'</span>, <span class="s">'-****-'</span>)
+  <span class="k">END</span>;
+
+<span class="c">-- 행: 역할-매장 매핑 테이블로 거름</span>
+<span class="k">CREATE ROW ACCESS POLICY</span> store_rap
+  <span class="k">AS</span> (store STRING) <span class="k">RETURNS</span> BOOLEAN -&gt;
+  <span class="f">IS_ROLE_IN_SESSION</span>(<span class="s">'HQ_DATA'</span>)
+  <span class="k">OR EXISTS</span> (<span class="k">SELECT</span> 1 <span class="k">FROM</span> role_store_map m
+     <span class="k">WHERE</span> m.store = store
+       <span class="k">AND</span> <span class="f">IS_ROLE_IN_SESSION</span>(m.role_name));</pre>
+      <div class="soft pad rise" style="--d:.9s"><p class="note">정책 하나를 테이블 여러 개에 붙입니다. 누가 어떤 컬럼을 읽었는지는 <b class="hl">ACCESS_HISTORY</b>에 1년 남고, 최대 3시간 뒤에 조회됩니다.</p></div>
+    </div>
+  </div>
+  <p class="foot">표의 이름·연락처·금액은 가상의 예시 데이터입니다. 버튼을 누르면 역할이 바뀝니다. 출처: Snowflake 소개 자료(2026-12) "보안 및 거버넌스"</p>
+</section>
+<section data-sec="Customer 360" data-title="한 고객의 기록이 네 곳에" class="slide" id="c360-scattered" data-mod="c360">
+  <p class="kicker rise">Customer 360</p>
+  <h2 class="rise" style="--d:.1s">고객 한 명의 기록이<br>시스템 네 곳에 나뉘어 쌓입니다</h2>
+  <div class="cs-wrap">
+    <div class="cs-src cs-a"><small>온라인몰</small><b>상품 B 구매</b><span>11-28 · 39,000원</span></div>
+    <div class="cs-src cs-b"><small>매장 POS</small><b>강남점 결제</b><span>12-02 · 카드 토큰</span></div>
+    <div class="cs-src cs-c"><small>앱 로그</small><b>카테고리 D 6회 조회</b><span>최근 7일</span></div>
+    <div class="cs-src cs-d"><small>상담 이력</small><b>배송 문의</b><span>12-03 · 콜센터</span></div>
+    <div class="cs-prof panel">
+      <p class="tag">통합 고객 프로필</p>
+      <p class="cs-name">C-000184</p>
+      <div class="cs-rows">
+        <div><span>최근 구매</span><b>상품 B (온라인), 강남점 (오프라인)</b></div>
+        <div><span>관심</span><b>카테고리 D</b></div>
+        <div><span>최근 접점</span><b>배송 문의 1건 · 미해결</b></div>
+        <div><span>다음 행동</span><b class="hl">카테고리 D 쿠폰, 배송 안내 먼저</b></div>
+      </div>
+    </div>
+  </div>
+  <p class="cs-claim rise" style="--d:2.6s">CDP가 맡는 일은 고객 통합, 고객 이해, 타깃 세분화입니다.</p>
+  <p class="foot">고객 정보는 가상의 예시입니다. 출처: Snowflake Retail&amp;CPG Industry Day (2026-11) USE CASE 02 Customer 360</p>
+</section>
+<section data-sec="Customer 360" data-title="ID 연결" class="slide" id="c360-identity" data-mod="c360">
+  <p class="kicker rise">Customer 360 · ID 연결</p>
+  <h2 class="rise" style="--d:.1s">회원번호가 없는 기록도<br>겹치는 식별자를 따라 한 사람으로 묶습니다</h2>
+  <div class="ci-wrap">
+    <div class="ci-graph panel rise" style="--d:.3s">
+      <svg viewBox="0 0 860 500" aria-hidden="true">
+        <g stroke="var(--sf)" stroke-width="3" fill="none" stroke-linecap="round">
+          <path class="ci-e" style="--i:0" d="M430 250 L180 110"/>
+          <path class="ci-e" style="--i:1" d="M430 250 L680 110"/>
+          <path class="ci-e" style="--i:2" d="M180 110 L120 330"/>
+          <path class="ci-e" style="--i:3" d="M680 110 L740 330"/>
+          <path class="ci-e" style="--i:4" d="M430 250 L430 430"/>
+        </g>
+      </svg>
+      <div class="ci-n ci-gold" style="left:330px;top:205px"><small>통합 ID</small><b>C-000184</b></div>
+      <div class="ci-n" style="left:70px;top:70px"><small>회원 ID</small><b>M-1043</b></div>
+      <div class="ci-n" style="left:570px;top:70px"><small>휴대폰 해시</small><b>9f3a…e1</b></div>
+      <div class="ci-n" style="left:10px;top:300px"><small>앱 디바이스 ID</small><b>AD-77c2</b></div>
+      <div class="ci-n" style="left:630px;top:300px"><small>POS 카드 토큰</small><b>tk_5k1…</b></div>
+      <div class="ci-n" style="left:320px;top:400px"><small>이메일 해시</small><b>b81d…0c</b></div>
+    </div>
+    <div class="ci-rules">
+      <p class="ow-cap rise" style="--d:.5s">묶는 규칙 (예시)</p>
+      <div class="ci-r step"><b>로그인</b><p>앱에서 로그인한 순간 디바이스 ID와 회원 ID를 잇습니다.</p></div>
+      <div class="ci-r step"><b>같은 휴대폰 해시</b><p>온라인 주문과 회원 가입에 같은 번호가 있으면 잇습니다.</p></div>
+      <div class="ci-r step"><b>결제 수단</b><p>멤버십 적립한 결제의 카드 토큰을 다음 비회원 결제에 이어 붙입니다.</p></div>
+      <div class="ci-r step"><b>이메일 해시</b><p>상담 이력의 이메일로 같은 사람을 찾습니다.</p></div>
+      <p class="note muted rise" style="--d:1s">원문 개인정보 대신 해시로 비교하고, 규칙은 SQL로 적어 두어서 왜 묶였는지 나중에 확인할 수 있습니다.</p>
+    </div>
+  </div>
+  <p class="foot">식별자 값과 규칙은 설명용 예시입니다. 실제 규칙은 고객사 개인정보 처리 기준에 맞춰 정합니다.</p>
+</section>
+<section data-sec="Customer 360" data-title="Dynamic Tables로 계속 갱신" class="slide" id="c360-pipeline" data-mod="c360">
+  <p class="kicker rise">Customer 360 · 갱신</p>
+  <h2 class="rise" style="--d:.1s">원천에서 프로필까지 Dynamic Tables가<br>정해 둔 지연 안에서 알아서 갱신합니다</h2>
+  <div class="cp-wrap">
+    <div class="cp-src">
+      <div class="cp-s rise" style="--d:.3s">POS 결제</div>
+      <div class="cp-s rise" style="--d:.4s">멤버십 · 포인트</div>
+      <div class="cp-s rise" style="--d:.5s">웹 · 앱 이벤트</div>
+      <div class="cp-s rise" style="--d:.6s">예약 · 주문 시스템</div>
+      <div class="cp-s rise" style="--d:.7s">상담 이력</div>
+    </div>
+    <div class="cp-ing">
+      <div class="cp-i pop" style="--d:.9s"><b>Snowpipe Streaming</b><small>앱 이벤트·결제, 초 단위</small></div>
+      <div class="cp-i pop" style="--d:1s"><b>배치 · Openflow</b><small>멤버십·상담, JDBC·API · D-1</small></div>
+    </div>
+    <div class="cp-sf">
+      <p class="cp-sf-t rise" style="--d:1.1s">Snowflake</p>
+      <div class="cp-l rise" style="--d:1.2s"><b>L0 Raw</b><span>원천 그대로</span></div>
+      <div class="cp-dt rise" style="--d:1.35s"><i class="pulse"></i>Dynamic Table · TARGET_LAG 5분</div>
+      <div class="cp-l rise" style="--d:1.5s"><b>L1 Refined</b><span>정제·ID 연결</span></div>
+      <div class="cp-dt rise" style="--d:1.65s"><i class="pulse" style="--pd:.8s"></i>Dynamic Table · TARGET_LAG 1시간</div>
+      <div class="cp-l cp-gold rise" style="--d:1.8s"><b>L2 Curated</b><span>Customer 360 프로필</span></div>
+    </div>
+    <div class="cp-code">
+<pre class="code rise" style="--d:2s"><span class="k">CREATE DYNAMIC TABLE</span> c360.profile
+  <span class="k">TARGET_LAG</span> = <span class="s">'1 hour'</span>
+  <span class="k">WAREHOUSE</span> = c360_wh
+<span class="k">AS</span>
+<span class="k">SELECT</span> g.unified_id,
+       <span class="f">MAX</span>(o.order_ts)  <span class="k">AS</span> last_order_ts,
+       <span class="f">SUM</span>(o.amount)    <span class="k">AS</span> amount_90d,
+       <span class="f">ANY_VALUE</span>(m.grade) <span class="k">AS</span> grade
+<span class="k">FROM</span> refined.id_graph g
+<span class="k">JOIN</span> refined.orders o <span class="k">USING</span> (unified_id)
+<span class="k">LEFT JOIN</span> refined.members m <span class="k">USING</span> (unified_id)
+<span class="k">WHERE</span> o.order_ts &gt;= <span class="f">DATEADD</span>(day, -90, <span class="f">CURRENT_DATE</span>)
+<span class="k">GROUP BY</span> g.unified_id;</pre>
+      <p class="note muted rise" style="--d:2.3s">스케줄러와 의존 관계를 따로 짜지 않습니다. 바뀐 부분만 다시 계산합니다.</p>
+    </div>
+  </div>
+  <p class="foot">원천 구성과 지연 시간은 예시입니다. 국내 유통·호텔 CDP 제안에서 쓴 구성을 일반화했습니다. 출처: docs.snowflake.com "Dynamic tables"</p>
+</section>
+<section data-sec="Customer 360" data-title="보는 팀에 따라 다른 프로필" class="slide" id="c360-governance" data-mod="c360">
+  <p class="kicker rise">Customer 360 · 권한</p>
+  <h2 class="rise" style="--d:.1s">같은 프로필 테이블도<br>보는 팀에 따라 보이는 범위가 다릅니다</h2>
+  <div class="cg-wrap">
+    <div class="panel pad rise" style="--d:.3s">
+      <div class="roles" role="group" aria-label="팀 선택">
+        <button type="button" data-role="mkt" aria-pressed="false">마케팅 기획</button>
+        <button type="button" data-role="crm" aria-pressed="false">CRM 발송</button>
+        <button type="button" data-role="aff" aria-pressed="false">계열사 A 분석가</button>
+        <button type="button" data-role="de" aria-pressed="false">데이터 엔지니어</button>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl cg-tbl">
+          <thead><tr><th>통합 ID</th><th>등급</th><th>주 이용 브랜드</th><th>90일 구매액</th><th>수신 동의</th><th>휴대폰</th></tr></thead>
+          <tbody>
+            <tr data-brand="A" data-consent="Y"><td>C-000184</td><td>VIP</td><td>브랜드 A</td><td>1,240,000</td><td>동의</td><td class="ph" data-raw="010-2847-1193"></td></tr>
+            <tr data-brand="B" data-consent="Y"><td>C-000377</td><td>골드</td><td>브랜드 B</td><td>486,000</td><td>동의</td><td class="ph" data-raw="010-5521-7740"></td></tr>
+            <tr data-brand="A" data-consent="N"><td>C-000512</td><td>골드</td><td>브랜드 A</td><td>702,500</td><td>거부</td><td class="ph" data-raw="010-3398-0062"></td></tr>
+            <tr data-brand="C" data-consent="Y"><td>C-000698</td><td>일반</td><td>브랜드 C</td><td>93,000</td><td>동의</td><td class="ph" data-raw="010-7712-4458"></td></tr>
+            <tr data-brand="A" data-consent="Y"><td>C-000743</td><td>일반</td><td>브랜드 A</td><td>158,000</td><td>동의</td><td class="ph" data-raw="010-6604-2215"></td></tr>
+            <tr data-brand="B" data-consent="N"><td>C-000901</td><td>VIP</td><td>브랜드 B</td><td>2,015,000</td><td>거부</td><td class="ph" data-raw="010-2290-8831"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="cg-count" role="status" aria-live="polite"></p>
+    </div>
+    <div class="cg-rules">
+      <div class="cg-r step" data-role="mkt"><b>마케팅 기획</b><p>전체 고객을 보지만 연락처는 가립니다. 세그먼트 크기만 셉니다.</p></div>
+      <div class="cg-r step" data-role="crm"><b>CRM 발송</b><p>수신에 동의한 고객만 보이고, 그 고객의 연락처는 원문으로 봅니다.</p></div>
+      <div class="cg-r step" data-role="aff"><b>계열사 A 분석가</b><p>자기 브랜드를 주로 쓰는 고객만 봅니다. 연락처는 가립니다.</p></div>
+      <div class="cg-r step" data-role="de"><b>데이터 엔지니어</b><p>파이프라인 확인용으로 전체 행을 보지만 개인정보는 가립니다.</p></div>
+    </div>
+  </div>
+  <p class="foot">표의 데이터는 가상입니다. 행은 행 접근 정책, 연락처는 마스킹 정책 하나로 제어하고 CoWork·BI·노트북 어디서 조회해도 같게 적용됩니다.</p>
+</section>
+<section data-sec="Customer 360" data-title="프로필 하나를 여러 팀이" class="slide" id="c360-use" data-mod="c360">
+  <p class="kicker rise">Customer 360 · 쓰는 곳</p>
+  <h2 class="rise" style="--d:.1s">프로필 테이블 하나를<br>여러 팀이 복사하지 않고 그대로 씁니다</h2>
+  <div class="cu-wrap">
+    <div class="cu-core pop" style="--d:.3s"><b>c360.profile</b><small>통합 ID · 등급 · 구매 · 관심 · 동의</small></div>
+    <svg class="cu-lines" viewBox="0 0 1456 480" aria-hidden="true">
+      <g stroke="var(--sf)" stroke-width="2.5" fill="none">
+        <path class="flow" d="M728 240 L200 90"/><path class="flow" d="M728 240 L1256 90"/>
+        <path class="flow" d="M728 240 L200 390"/><path class="flow" d="M728 240 L1256 390"/>
+      </g>
+    </svg>
+    <div class="cu-c rise" style="--d:.6s;left:30px;top:20px"><b>마케터</b><p>세그먼트를 정의하고 크기를 바로 확인합니다.</p></div>
+    <div class="cu-c rise" style="--d:.75s;right:30px;top:20px"><b>데이터 사이언스</b><p>같은 프로필로 이탈 예측과 상품 추천 모델을 학습합니다.</p></div>
+    <div class="cu-c rise" style="--d:.9s;left:30px;top:320px"><b>CoWork 질문</b><p>"이탈 위험 VIP가 지난달보다 늘었어?"</p></div>
+    <div class="cu-c rise" style="--d:1.05s;right:30px;top:320px"><b>캠페인 도구</b><p>세그먼트를 앱 푸시·문자·이메일 도구가 읽어 갑니다.</p></div>
+  </div>
+  <p class="foot">캠페인 도구 연결은 다음 Composable CDP 장에서 다룹니다.</p>
+</section>
+<section data-sec="Composable CDP" data-title="CDP가 하는 여섯 가지 일" class="slide" id="cdp-six-jobs" data-mod="cdp">
+  <p class="kicker rise">Composable CDP</p>
+  <h2 class="rise" style="--d:.1s">CDP라는 말 안에는<br>성격이 다른 일 여섯 가지가 들어 있습니다</h2>
+  <div class="cj-wrap">
+    <div class="cj-grid">
+      <div class="cj step"><b>1</b><h3>수집</h3><p>1st·3rd party 데이터, 웹·앱 이벤트</p></div>
+      <div class="cj step"><b>2</b><h3>ID 통합 · 보강</h3><p>비회원 행동을 회원에 잇는 ID 그래프</p></div>
+      <div class="cj step"><b>3</b><h3>고객 360</h3><p>고객 상태를 한 화면으로</p></div>
+      <div class="cj step"><b>4</b><h3>세그먼트 · 오케스트레이션</h3><p>마케터가 직접 타깃을 정의</p></div>
+      <div class="cj step"><b>5</b><h3>활성화</h3><p>세그먼트를 채널로 내보내고 실시간 개인화</p></div>
+      <div class="cj step"><b>6</b><h3>분석</h3><p>고객 여정과 캠페인 성과</p></div>
+    </div>
+    <div class="cj-stat panel rise" style="--d:.5s">
+      <p class="muted" style="font-size:16px">CDP를 쓰는 기업 중 지금 필요를 다 채운다고 답한 곳</p>
+      <p class="cj-n"><span data-count="10" data-delay="900">0</span>%</p>
+      <p class="muted" style="font-size:16px;margin-top:18px">앞으로의 요구까지 채운다고 답한 곳</p>
+      <p class="cj-n cj-n2"><span data-count="1" data-delay="1600">0</span>%</p>
+      <p class="sample" style="margin-top:14px">Forrester consulting opportunity snapshot</p>
+    </div>
+  </div>
+  <p class="foot">출처: Snowflake "Customer Stories + Composable CDP in Snowflake" 덱, "Customer Strategy can mean different things to different people"</p>
+</section>
+<section data-sec="Composable CDP" data-title="패키지 CDP와 Composable CDP" class="slide" id="cdp-vs" data-mod="cdp">
+  <p class="kicker rise">Composable CDP</p>
+  <h2 class="rise" style="--d:.1s">Composable CDP는 고객 데이터를<br>Snowflake 밖으로 복사하지 않습니다</h2>
+  <div class="cv-wrap">
+    <div class="cv-col panel rise" style="--d:.3s">
+      <p class="tag alt">패키지 CDP</p>
+      <svg viewBox="0 0 640 330" class="cv-svg" aria-hidden="true">
+        <g font-size="16" font-weight="700" text-anchor="middle" fill="currentColor">
+          <rect x="10" y="40" width="150" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="85" y="73">POS</text>
+          <rect x="10" y="138" width="150" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="85" y="171">멤버십</text>
+          <rect x="10" y="236" width="150" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="85" y="269">앱 이벤트</text>
+          <rect x="250" y="100" width="170" height="130" rx="14" fill="var(--alt-soft)" stroke="var(--alt)" stroke-width="2"/>
+          <text x="335" y="152">CDP 벤더</text><text x="335" y="178" font-size="14" font-weight="600">저장소 사본</text>
+          <rect x="500" y="40" width="130" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="565" y="73">앱 푸시</text>
+          <rect x="500" y="138" width="130" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="565" y="171">문자</text>
+          <rect x="500" y="236" width="130" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="565" y="269">광고 매체</text>
+        </g>
+        <g stroke="var(--alt)" stroke-width="2.5" fill="none">
+          <path class="flow" d="M160 67 L250 140"/><path class="flow" d="M160 165 L250 165"/><path class="flow" d="M160 263 L250 190"/>
+          <path class="flow" d="M420 140 L500 67"/><path class="flow" d="M420 165 L500 165"/><path class="flow" d="M420 190 L500 263"/>
+        </g>
+        <g class="cv-copies">
+          <rect class="cv-cp" x="268" y="246" width="40" height="28" rx="5"/><rect class="cv-cp" x="316" y="246" width="40" height="28" rx="5" style="animation-delay:1.2s"/><rect class="cv-cp" x="364" y="246" width="40" height="28" rx="5" style="animation-delay:2.4s"/>
+        </g>
+      </svg>
+      <ul class="cv-pts">
+        <li>DW와 CDP에 같은 고객 데이터가 두 벌 생깁니다</li>
+        <li>동기화 주기만큼 세그먼트가 늦습니다</li>
+        <li>벤더가 정한 고객 모델에 맞춰야 합니다</li>
+        <li>고객 수나 이벤트가 늘수록 사본 저장 비용도 늘어납니다</li>
+      </ul>
+    </div>
+    <div class="cv-col panel rise" style="--d:.5s">
+      <p class="tag">Composable CDP</p>
+      <svg viewBox="0 0 640 330" class="cv-svg" aria-hidden="true">
+        <g font-size="16" font-weight="700" text-anchor="middle" fill="currentColor">
+          <rect x="10" y="40" width="150" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="85" y="73">POS</text>
+          <rect x="10" y="138" width="150" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="85" y="171">멤버십</text>
+          <rect x="10" y="236" width="150" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="85" y="269">앱 이벤트</text>
+          <rect x="235" y="90" width="200" height="150" rx="14" fill="var(--sf)"/>
+          <text x="335" y="150" fill="#fff">Snowflake</text><text x="335" y="178" font-size="14" font-weight="600" fill="#fff">Customer 360 한 벌</text>
+          <rect x="500" y="40" width="130" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="565" y="73">앱 푸시</text>
+          <rect x="500" y="138" width="130" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="565" y="171">문자</text>
+          <rect x="500" y="236" width="130" height="54" rx="10" fill="var(--panel2)" stroke="var(--line)"/><text x="565" y="269">광고 매체</text>
+        </g>
+        <g stroke="var(--sf)" stroke-width="2.5" fill="none">
+          <path class="flow" d="M160 67 L235 130"/><path class="flow" d="M160 165 L235 165"/><path class="flow" d="M160 263 L235 200"/>
+          <path class="flow" d="M435 130 L500 67"/><path class="flow" d="M435 165 L500 165"/><path class="flow" d="M435 200 L500 263"/>
+        </g>
+      </svg>
+      <ul class="cv-pts ok">
+        <li>지금 쓰는 캠페인 도구를 그대로 씁니다</li>
+        <li>고객 모델, 데이터 세분화, ID 기준을 직접 정합니다</li>
+        <li>마케터가 최신 데이터로 세그먼트를 만듭니다</li>
+        <li>개인정보가 한곳에 있어 보안 점검 범위가 줄어듭니다</li>
+      </ul>
+    </div>
+  </div>
+  <p class="foot">출처: Snowflake "Customer Stories + Composable CDP in Snowflake" 덱, "Use a composable CDP on top of Snowflake" Benefits</p>
+</section>
+<section data-sec="Composable CDP" data-title="국내 유통·호텔 CDP 제안의 참조 구조" class="slide" id="cdp-arch" data-mod="cdp">
+  <p class="kicker rise">참조 구조</p>
+  <h2 class="rise" style="--d:.1s">국내 유통·호텔 CDP 제안에서 쓴 구조입니다</h2>
+  <div class="ca-wrap">
+    <div class="ca-hd rise" style="--d:.2s"><span>데이터 유입</span><span>수집</span><span>Snowflake</span><span>분석 · 활성화</span></div>
+    <div class="ca-col ca-flow">
+      <div class="ca-s rise" style="--d:.3s">POS · 식음 POS</div>
+      <div class="ca-s rise" style="--d:.35s">멤버십 · 포인트</div>
+      <div class="ca-s rise" style="--d:.4s">웹 · 앱</div>
+      <div class="ca-s rise" style="--d:.45s">예약 · 주문 시스템</div>
+      <div class="ca-s rise" style="--d:.5s">상담 · 리뷰</div>
+      <div class="ca-s ca-ext rise" style="--d:.55s">외부 데이터 (API)</div>
+    </div>
+    <div class="ca-col ca-ing ca-flow">
+      <div class="ca-i pop" style="--d:.8s"><b>Snowpipe Streaming</b><small>실시간 이벤트</small></div>
+      <div class="ca-i pop" style="--d:.9s"><b>Openflow</b><small>DB·SaaS 커넥터</small></div>
+      <div class="ca-i pop" style="--d:1s"><b>배치</b><small>JDBC · API · D-1</small></div>
+    </div>
+    <div class="ca-sf ca-flow rise" style="--d:1.1s">
+      <div class="ca-l"><b>L0 Raw</b><span>원천 그대로</span></div>
+      <div class="ca-l"><b>L1 Refined</b><span>Dynamic Tables로 정제·ID 연결</span></div>
+      <div class="ca-l ca-gold"><b>L2 Curated</b><span>Customer 360 · 세그먼트</span></div>
+      <div class="ca-gov">권한 · 마스킹 · 리니지 · 멀티 리전 복제</div>
+    </div>
+    <div class="ca-col">
+      <div class="ca-o rise" style="--d:1.4s"><b>Streamlit 대시보드</b><small>경영진·현업 셀프서비스</small></div>
+      <div class="ca-o rise" style="--d:1.5s"><b>CoWork · Cortex Analyst</b><small>자연어 질문</small></div>
+      <div class="ca-o rise" style="--d:1.6s"><b>Reverse ETL · CEP</b><small>Braze, Salesforce Marketing Cloud 등</small></div>
+      <div class="ca-o rise" style="--d:1.7s"><b>클린룸 · 공유</b><small>광고 매체 · 제휴사</small></div>
+    </div>
+  </div>
+  <div class="ca-phase">
+    <div class="ca-ph step"><b>1단계</b><span>CDP 구축 · 원천 연결과 고객 360</span></div>
+    <div class="ca-ph step"><b>2단계</b><span>BI 전환 · 대시보드를 Snowflake 위로</span></div>
+    <div class="ca-ph step"><b>3단계</b><span>캠페인 전환 · 세그먼트를 채널 도구로</span></div>
+  </div>
+  <p class="foot">원천 구성과 도구는 예시입니다. 고객사별 원천과 채널 도구에 맞춰 바꿉니다.</p>
+</section>
+<section data-sec="Composable CDP" data-title="생애 단계별 세그먼트" class="slide" id="cdp-lifecycle" data-mod="cdp">
+  <p class="kicker rise">세그먼트</p>
+  <h2 class="rise" style="--d:.1s">고객 생애 단계마다 쓰는 세그먼트와<br>성과 지표가 다릅니다</h2>
+  <div class="cl-wrap">
+    <div class="cl-ring">
+      <div class="cl-st step" style="left:0;top:0"><b>획득</b><p>리타게팅, 웹 개인화, 기존 고객 광고 제외</p><small>ROAS · CAC · 전환율</small></div>
+      <div class="cl-st step" style="right:0;top:0"><b>성장</b><p>온보딩, 구매 후 안내, 교차·상향 판매, 상품 추천</p><small>증분 매출 · LTV</small></div>
+      <div class="cl-st step" style="right:0;bottom:0"><b>유지</b><p>이탈 방지, 재참여 캠페인</p><small>이탈률</small></div>
+      <div class="cl-st step" style="left:0;bottom:0"><b>윈백</b><p>장기 미구매 고객 복귀</p><small>복귀율 · 증분 매출</small></div>
+      <svg class="cl-arc" viewBox="0 0 300 300" aria-hidden="true"><circle class="cl-c" cx="150" cy="150" r="110" fill="none" stroke="var(--sf)" stroke-width="6" stroke-dasharray="20 14"/></svg>
+      <div class="cl-mid"><b>Customer 360</b><small>c360.profile</small></div>
+    </div>
+    <div class="cl-side">
+<pre class="code rise" style="--d:.5s"><span class="c">-- 윈백: 90일 넘게 안 산 VIP</span>
+<span class="k">CREATE DYNAMIC TABLE</span> seg.winback_vip
+  <span class="k">TARGET_LAG</span> = <span class="s">'1 day'</span>
+  <span class="k">WAREHOUSE</span> = mkt_wh
+<span class="k">AS</span>
+<span class="k">SELECT</span> unified_id, grade, last_order_ts
+<span class="k">FROM</span> c360.profile
+<span class="k">WHERE</span> grade = <span class="s">'VIP'</span>
+  <span class="k">AND</span> last_order_ts &lt; <span class="f">DATEADD</span>(day, -90, <span class="f">CURRENT_DATE</span>)
+  <span class="k">AND</span> sms_consent = <span class="n">TRUE</span>;</pre>
+      <p class="note muted rise" style="--d:.8s">마케터는 세그먼트 도구 화면에서, 분석가는 SQL로 같은 테이블을 씁니다. 세그먼트 크기와 성과는 CoWork에 물어봅니다.</p>
+    </div>
+  </div>
+  <p class="foot">출처: Snowflake "Customer Stories + Composable CDP in Snowflake" 덱, "Use Cases Across the Customer Lifecycle". SQL은 예시입니다.</p>
+</section>
+<section data-sec="Composable CDP" data-title="채널 연동과 클린룸" class="slide" id="cdp-activate" data-mod="cdp">
+  <p class="kicker rise">활성화</p>
+  <h2 class="rise" style="--d:.1s">세그먼트를 정해 두면<br>채널 도구가 Snowflake에서 바로 읽어 갑니다</h2>
+  <div class="cx-wrap">
+    <div class="cx-seg panel rise" style="--d:.3s">
+      <p class="tag">seg.winback_vip</p>
+      <p class="cx-n"><span data-count="18420">0</span><small> 명</small></p>
+      <p class="sample">가상 데이터</p>
+    </div>
+    <div class="cx-pipes">
+      <div class="cx-p step"><b>Reverse ETL</b><span>세그먼트 테이블을 주기적으로 읽어 채널 도구에 올립니다</span></div>
+      <div class="cx-p step"><b>CEP 연동</b><span>Braze 같은 고객 참여 도구가 Snowflake 데이터를 직접 가져갑니다</span></div>
+      <div class="cx-p step"><b>데이터 클린룸</b><span>광고 매체·제휴사와 고객 목록을 맞춰 보되 개인정보 원문은 주고받지 않습니다</span></div>
+    </div>
+    <div class="cx-chs">
+      <div class="cx-ch rise" style="--d:1s">앱 푸시</div>
+      <div class="cx-ch rise" style="--d:1.1s">문자 · 알림톡</div>
+      <div class="cx-ch rise" style="--d:1.2s">이메일</div>
+      <div class="cx-ch rise" style="--d:1.3s">광고 매체</div>
+      <div class="cx-ch rise" style="--d:1.4s">매장 직원 앱</div>
+    </div>
+  </div>
+  <div class="cx-loop rise" style="--d:1.6s">캠페인 반응(오픈, 클릭, 구매)은 다시 Snowflake로 들어와 다음 세그먼트에 반영됩니다.</div>
+  <p class="foot">연동 방식은 채널 도구마다 다르므로 고객사 도구 기준으로 다시 확인합니다. 출처: Snowflake "Customer Stories + Composable CDP in Snowflake" 덱, Snowflake Marketing Data Cloud</p>
+</section>
+<section data-sec="다음 단계" data-title="다음 단계" class="slide" id="core-next" data-mod="core">
+  <p class="kicker rise">다음 단계</p>
+  <h2 class="rise" style="--d:.1s">다음에 같이 할 일</h2>
+  <div class="next"><div class="panel rise" style="--d:0.35s"><div class="no">1</div><b>원천·채널 목록</b><p>고객 데이터가 쌓이는 시스템과 지금 쓰는 캠페인 도구를 표로 정리합니다.</p></div><div class="panel rise" style="--d:0.50s"><div class="no">2</div><b>ID 규칙 합의</b><p>회원·비회원을 잇는 기준을 개인정보 담당과 같이 정합니다.</p></div><div class="panel rise" style="--d:0.65s"><div class="no">3</div><b>세그먼트 하나로 PoC</b><p>윈백 VIP처럼 효과를 바로 볼 수 있는 세그먼트 하나를 채널까지 연결해 봅니다.</p></div></div>
+</section>
+  <nav class="nav" aria-label="슬라이드 이동">
+    <span class="count" id="count"></span>
+    <div class="secs" id="secs"></div>
+    <div class="arrows">
+      <button type="button" id="ov-btn" aria-label="전체 보기 (G)" title="전체 보기 (G)">▦</button>
+      <button type="button" id="prev" aria-label="이전 슬라이드">←</button>
+      <button type="button" id="next" aria-label="다음 슬라이드">→</button>
+    </div>
+  </nav>
+</div>
+<div class="overview" id="overview" hidden>
+  <h3>전체 슬라이드 · 누르면 그 장으로 갑니다 (Esc 닫기)</h3>
+  <div class="ov-grid"></div>
+</div>
+
+<script>
+/* 슬라이드 엔진. 모든 덱과 카탈로그가 공유한다.
+   모듈 스크립트는 SE.on('<slide-id>', function (slide) { ...; return cleanup; }) 로 진입 훅을 등록한다.
+   SE.every / SE.after 로 만든 타이머는 슬라이드를 떠날 때 자동으로 정리된다. */
+(function () {
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  if (params.has('static')) root.classList.add('static');
+
+  const hooks = {};
+  let timers = [];
+  let cleanup = null;
+
+  const SE = {
+    isStatic: root.classList.contains('static') ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    on: function (id, fn) { hooks[id] = fn; },
+    every: function (ms, fn) { const t = setInterval(fn, ms); timers.push(function () { clearInterval(t); }); return t; },
+    after: function (ms, fn) { const t = setTimeout(fn, ms); timers.push(function () { clearTimeout(t); }); return t; },
+    // 선택한 요소들에 차례로 .lit 을 켠다. 정적 모드에서는 마지막 상태(전부 켜짐)로 둔다.
+    cycle: function (slide, selector, ms, opts) {
+      const els = Array.from(slide.querySelectorAll(selector));
+      const keep = opts && opts.keep;
+      if (!els.length) return;
+      if (SE.isStatic) { els.forEach(function (e) { e.classList.add('lit'); }); return; }
+      let k = 0;
+      function tick() {
+        els.forEach(function (e, i) { e.classList.toggle('lit', keep ? i <= k : i === k); });
+        if (opts && opts.onStep) opts.onStep(k, els[k]);
+        k = (k + 1) % els.length;
+      }
+      tick();
+      SE.every(ms, tick);
+    }
+  };
+  window.SE = SE;
+
+  SE.start = function () {
+    const stage = document.getElementById('stage');
+    const slides = Array.from(stage.querySelectorAll('.slide'));
+    const isCatalog = root.dataset.mode === 'catalog';
+    let cur = 0;
+    SE.slides = slides;
+
+    function fit() {
+      const s = Math.min(window.innerWidth / 1600, window.innerHeight / 900) * 0.98;
+      stage.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+    }
+    window.addEventListener('resize', fit);
+    fit();
+
+    // 하단 섹션 내비게이터: data-sec 이 같은 슬라이드끼리 묶는다
+    const secNames = [];
+    slides.forEach(function (sl) {
+      const n = sl.dataset.sec;
+      if (n && secNames.indexOf(n) < 0) secNames.push(n);
+    });
+    const secsEl = document.getElementById('secs');
+    const secBtns = secNames.map(function (name) {
+      const idx = slides.map(function (s, i) { return s.dataset.sec === name ? i : -1; })
+        .filter(function (i) { return i >= 0; });
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sec';
+      b.style.setProperty('--n', idx.length);
+      const label = document.createElement('span');
+      label.textContent = name;
+      const bar = document.createElement('span');
+      bar.className = 'bar';
+      idx.forEach(function () { bar.appendChild(document.createElement('i')); });
+      b.appendChild(label);
+      b.appendChild(bar);
+      b.addEventListener('click', function () { go(idx[0]); });
+      secsEl.appendChild(b);
+      return { el: b, idx: idx };
+    });
+
+    function leave() {
+      timers.forEach(function (f) { f(); });
+      timers = [];
+      if (typeof cleanup === 'function') cleanup();
+      cleanup = null;
+    }
+
+    function runCounters(sl) {
+      sl.querySelectorAll('[data-count]').forEach(function (el) {
+        const target = +el.dataset.count;
+        const dec = +(el.dataset.dec || 0);
+        const fmt = function (v) { return v.toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec }); };
+        if (SE.isStatic) { el.textContent = fmt(target); return; }
+        const t0 = performance.now() + (+(el.dataset.delay || 400));
+        const dur = 1400;
+        el.textContent = fmt(0);
+        function tick(t) {
+          const p = Math.max(0, Math.min(1, (t - t0) / dur));
+          el.textContent = fmt(target * (1 - Math.pow(1 - p, 3)));
+          if (p < 1 && sl.classList.contains('active')) requestAnimationFrame(tick);
+          else el.textContent = fmt(target);
+        }
+        requestAnimationFrame(tick);
+      });
+    }
+
+    function go(i) {
+      i = Math.max(0, Math.min(slides.length - 1, i));
+      leave();
+      slides[cur].classList.remove('active');
+      cur = i;
+      const sl = slides[cur];
+      sl.classList.add('active');
+      document.getElementById('count').textContent = (cur + 1) + ' / ' + slides.length;
+      secBtns.forEach(function (s) {
+        s.el.classList.toggle('cur', s.idx.indexOf(cur) >= 0);
+        s.el.querySelectorAll('.bar i').forEach(function (dot, k) { dot.classList.toggle('on', s.idx[k] <= cur); });
+      });
+      if (!isCatalog || root.classList.contains('deck')) {
+        try { history.replaceState(null, '', location.search + '#' + sl.id); } catch (e) { /* 샌드박스에서는 무시 */ }
+      }
+      runCounters(sl);
+      if (hooks[sl.id]) cleanup = hooks[sl.id](sl);
+      if (SE.onChange) SE.onChange(cur, sl);
+    }
+    SE.go = go;
+    SE.current = function () { return cur; };
+
+    document.getElementById('prev').addEventListener('click', function () { go(cur - 1); });
+    document.getElementById('next').addEventListener('click', function () { go(cur + 1); });
+
+    // 전체 보기: 슬라이드를 복제해 썸네일로 만든다(id 제거, 애니메이션은 최종 상태)
+    SE.makeThumb = function (sl) {
+      const box = document.createElement('span');
+      box.className = 'thumb';
+      const scaler = document.createElement('span');
+      scaler.className = 'scaler';
+      const clone = sl.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id'); });
+      clone.classList.add('active');
+      clone.setAttribute('aria-hidden', 'true');
+      clone.setAttribute('inert', '');
+      scaler.appendChild(clone);
+      box.appendChild(scaler);
+      return box;
+    };
+    SE.scaleThumbs = function (scope) {
+      scope.querySelectorAll('.thumb').forEach(function (t) {
+        const w = t.clientWidth;
+        if (w) t.firstChild.style.transform = 'scale(' + (w / 1600) + ')';
+      });
+    };
+
+    const ov = document.getElementById('overview');
+    let ovBuilt = false;
+    function buildOverview() {
+      const grid = ov.querySelector('.ov-grid');
+      slides.forEach(function (sl, i) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'thumb-card';
+        b.appendChild(SE.makeThumb(sl));
+        const cap = document.createElement('span');
+        cap.className = 'cap';
+        cap.textContent = (i + 1) + '. ' + (sl.dataset.title || sl.id);
+        b.appendChild(cap);
+        b.addEventListener('click', function () { toggleOverview(false); go(i); });
+        grid.appendChild(b);
+      });
+      ovBuilt = true;
+    }
+    function toggleOverview(show) {
+      if (!ov) return;
+      if (show && !ovBuilt) buildOverview();
+      ov.hidden = !show;
+      if (show) SE.scaleThumbs(ov);
+    }
+    window.addEventListener('resize', function () { if (ov && !ov.hidden) SE.scaleThumbs(ov); });
+    const ovBtn = document.getElementById('ov-btn');
+    if (ovBtn) ovBtn.addEventListener('click', function () { toggleOverview(ov.hidden); });
+
+    document.addEventListener('keydown', function (e) {
+      if (isCatalog && !root.classList.contains('deck')) return;
+      const tag = e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+      if (['ArrowRight', 'PageDown', ' '].indexOf(e.key) >= 0) { e.preventDefault(); go(cur + 1); }
+      else if (['ArrowLeft', 'PageUp'].indexOf(e.key) >= 0) { e.preventDefault(); go(cur - 1); }
+      else if (e.key === 'Home') go(0);
+      else if (e.key === 'End') go(slides.length - 1);
+      else if (e.key === 'g' || e.key === 'G') toggleOverview(ov.hidden);
+      else if (e.key === 'Escape') {
+        if (ov && !ov.hidden) toggleOverview(false);
+        else if (isCatalog && SE.closeDeck) SE.closeDeck();
+      }
+    });
+
+    const start = slides.findIndex(function (s) { return '#' + s.id === location.hash; });
+    go(start >= 0 ? start : 0);
+  };
+})();
+
+/* ---- c360 ---- */
+(function () {
+/* c360 모듈 동작 */
+
+SE.on('c360-identity', function (sl) {
+  SE.after(700, function () { SE.cycle(sl, '.ci-r', 1300, { keep: true }); });
+  if (SE.isStatic) SE.cycle(sl, '.ci-r', 0);
+});
+
+// 팀별 행·컬럼: 수신 동의, 브랜드 행 필터와 연락처 마스킹
+SE.on('c360-governance', function (sl) {
+  const btns = Array.from(sl.querySelectorAll('.roles button'));
+  const rules = Array.from(sl.querySelectorAll('.cg-r'));
+  const rows = Array.from(sl.querySelectorAll('.cg-tbl tbody tr'));
+  const count = sl.querySelector('.cg-count');
+  const order = ['mkt', 'crm', 'aff', 'de'];
+  let timer = null;
+  function apply(role) {
+    btns.forEach(function (b) {
+      const on = b.dataset.role === role;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    rules.forEach(function (r) { r.classList.toggle('lit', r.dataset.role === role); });
+    let n = 0;
+    rows.forEach(function (r) {
+      let show = true;
+      if (role === 'crm') show = r.dataset.consent === 'Y';
+      if (role === 'aff') show = r.dataset.brand === 'A';
+      r.classList.toggle('hide', !show);
+      if (show) n++;
+      const ph = r.querySelector('.ph');
+      const masked = role !== 'crm';
+      ph.textContent = masked ? ph.dataset.raw.replace(/-[0-9]{4}-[0-9]{4}$/, '-****-****') : ph.dataset.raw;
+      ph.classList.toggle('masked', masked);
+    });
+    count.textContent = n + '명 · ' + (role === 'crm' ? '연락처 원문' : '연락처 마스킹');
+  }
+  function onClick(e) {
+    if (timer) { clearInterval(timer); timer = null; }
+    apply(e.currentTarget.dataset.role);
+  }
+  btns.forEach(function (b) { b.addEventListener('click', onClick); });
+  apply('mkt');
+  if (!SE.isStatic) {
+    let k = 0;
+    timer = SE.every(3200, function () { k = (k + 1) % order.length; apply(order[k]); });
+  }
+  return function () { btns.forEach(function (b) { b.removeEventListener('click', onClick); }); };
+});
+
+})();
+/* ---- cdp ---- */
+(function () {
+/* cdp 모듈 동작 */
+
+SE.on('cdp-six-jobs', function (sl) { SE.cycle(sl, '.cj', 700, { keep: true }); });
+SE.on('cdp-arch', function (sl) {
+  SE.after(1600, function () { SE.cycle(sl, '.ca-ph', 1100, { keep: true }); });
+  if (SE.isStatic) SE.cycle(sl, '.ca-ph', 0);
+});
+SE.on('cdp-lifecycle', function (sl) { SE.cycle(sl, '.cl-st', 1800); });
+SE.on('cdp-activate', function (sl) {
+  SE.after(600, function () { SE.cycle(sl, '.cx-p', 1500); });
+  if (SE.isStatic) SE.cycle(sl, '.cx-p', 0);
+});
+
+})();
+/* ---- intro ---- */
+(function () {
+/* intro 모듈 동작. 엔진(SE)이 슬라이드에 들어올 때 훅을 부르고, 떠날 때 타이머를 정리한다. */
+
+// 웨어하우스 하루: 재생 헤드를 0→24시로 움직이며 실행 구간을 채우고 크레딧을 누적한다.
+// 크레딧 = 시간당 크레딧 × 실행 시간. 실행 구간은 slides.html 의 --s/--e (시) 값.
+SE.on('intro-warehouse', function (sl) {
+  const day = sl.querySelector('.iw-day');
+  const clock = sl.querySelector('.iw-clock');
+  const out = sl.querySelector('#iw-used');
+  const lanes = Array.from(sl.querySelectorAll('.iw-lane')).map(function (lane) {
+    return {
+      rate: +lane.dataset.rate,
+      spans: Array.from(lane.querySelectorAll('.iw-track i')).map(function (i) {
+        return { s: +i.style.getPropertyValue('--s'), e: +i.style.getPropertyValue('--e'), extra: i.classList.contains('iw-x2') };
+      })
+    };
+  });
+  function creditsAt(t) {
+    let c = 0;
+    lanes.forEach(function (l) {
+      l.spans.forEach(function (sp) { c += l.rate * Math.max(0, Math.min(t, sp.e) - sp.s); });
+    });
+    return c;
+  }
+  function render(t) {
+    day.style.setProperty('--t', t);
+    const h = Math.floor(t), m = Math.floor((t - h) * 60);
+    clock.textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+    out.textContent = Math.round(creditsAt(t));
+  }
+  if (SE.isStatic) { render(24); return; }
+  let t0 = null, raf = 0;
+  const dur = 9000;
+  function tick(now) {
+    if (t0 === null) t0 = now + 600;
+    const p = Math.max(0, Math.min(1, (now - t0) / dur));
+    render(24 * p);
+    if (p < 1) raf = requestAnimationFrame(tick);
+    else SE.after(2500, function () { t0 = null; raf = requestAnimationFrame(tick); });
+  }
+  raf = requestAnimationFrame(tick);
+  return function () { cancelAnimationFrame(raf); };
+});
+
+// 리소스 모니터: 사용량이 1,000 크레딧까지 차오르며 80%·100% 동작을 켠다.
+SE.on('intro-cost', function (sl) {
+  const mon = sl.querySelector('.ic-mon');
+  const out = sl.querySelector('#ic-used');
+  const acts = Array.from(sl.querySelectorAll('.ic-act'));
+  function render(p) {
+    mon.style.setProperty('--p', p);
+    out.textContent = Math.round(p * 1000).toLocaleString('ko-KR');
+    acts.forEach(function (a) { a.classList.toggle('lit', p * 100 >= +a.dataset.at); });
+  }
+  if (SE.isStatic) { render(1); return; }
+  let t0 = null, raf = 0;
+  function tick(now) {
+    if (t0 === null) t0 = now + 800;
+    const p = Math.max(0, Math.min(1, (now - t0) / 6000));
+    render(p);
+    if (p < 1) raf = requestAnimationFrame(tick);
+    else SE.after(3000, function () { t0 = null; raf = requestAnimationFrame(tick); });
+  }
+  raf = requestAnimationFrame(tick);
+  return function () { cancelAnimationFrame(raf); };
+});
+
+// 역할별 행·컬럼: 버튼을 누르면 그 역할로 고정, 아니면 3.2초마다 순환.
+SE.on('intro-governance', function (sl) {
+  const btns = Array.from(sl.querySelectorAll('.roles button'));
+  const rows = Array.from(sl.querySelectorAll('.ig-tbl tbody tr'));
+  const count = sl.querySelector('.ig-count');
+  const order = ['hq', 'rm', 'sm', 'crm'];
+  let timer = null;
+  function apply(role) {
+    btns.forEach(function (b) {
+      const on = b.dataset.role === role;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    let n = 0;
+    rows.forEach(function (r) {
+      let show = true;
+      if (role === 'rm') show = r.dataset.region === '수도권';
+      if (role === 'sm') show = r.dataset.store === '강남점';
+      r.classList.toggle('hide', !show);
+      if (show) n++;
+      const ph = r.querySelector('.ph');
+      const masked = role !== 'crm';
+      ph.textContent = masked ? ph.dataset.raw.replace(/-[0-9]{4}-/, '-****-') : ph.dataset.raw;
+      ph.classList.toggle('masked', masked);
+    });
+    count.textContent = n + '개 행 · ' + (role === 'crm' ? '연락처 원문' : '연락처 마스킹');
+  }
+  function onClick(e) {
+    if (timer) { clearInterval(timer); timer = null; }
+    apply(e.currentTarget.dataset.role);
+  }
+  btns.forEach(function (b) { b.addEventListener('click', onClick); });
+  apply('hq');
+  if (!SE.isStatic) {
+    let k = 0;
+    timer = SE.every(3200, function () { k = (k + 1) % order.length; apply(order[k]); });
+  }
+  return function () { btns.forEach(function (b) { b.removeEventListener('click', onClick); }); };
+});
+
+// AI 두 갈래: 단계를 차례로 켠다.
+SE.on('intro-ai', function (sl) {
+  sl.querySelectorAll('.ia-lane').forEach(function (lane) {
+    SE.cycle(lane, '.ia-step', 1300, { keep: true });
+  });
+});
+
+})();
+SE.start();
+</script>
+</body>
+</html>

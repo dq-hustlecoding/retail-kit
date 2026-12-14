@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snowflake Openflow SPCS 시작하기</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.7;
+            color: #333;
+            background: #f8f9fa;
+        }
+        
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            background: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            font-size: 2.5em;
+            color: #1e3a8a;
+            margin-bottom: 10px;
+            border-bottom: 4px solid #3b82f6;
+            padding-bottom: 15px;
+        }
+        
+        .meta {
+            color: #6b7280;
+            font-size: 0.95em;
+            margin-bottom: 30px;
+            padding: 10px;
+            background: #f3f4f6;
+            border-radius: 5px;
+        }
+        
+        h2 {
+            font-size: 1.8em;
+            color: #1e3a8a;
+            margin-top: 50px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #eff6ff;
+            border-left: 5px solid #3b82f6;
+        }
+        
+        h3 {
+            font-size: 1.3em;
+            color: #2563eb;
+            margin-top: 30px;
+            margin-bottom: 15px;
+            padding-left: 10px;
+            border-left: 3px solid #93c5fd;
+        }
+        
+        p {
+            margin-bottom: 15px;
+        }
+        
+        .step-box {
+            background: #f8fafc;
+            border: 2px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        
+        .step-number {
+            display: inline-block;
+            width: 30px;
+            height: 30px;
+            background: #3b82f6;
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 30px;
+            font-weight: bold;
+            margin-right: 10px;
+            font-size: 0.9em;
+        }
+        
+        .alert {
+            padding: 15px 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            border-left: 5px solid;
+        }
+        
+        .alert-warning {
+            background: #fef3c7;
+            border-color: #f59e0b;
+            color: #92400e;
+        }
+        
+        .alert-danger {
+            background: #fee2e2;
+            border-color: #ef4444;
+            color: #991b1b;
+        }
+        
+        .alert-success {
+            background: #d1fae5;
+            border-color: #10b981;
+            color: #065f46;
+        }
+        
+        .alert strong {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 1.05em;
+        }
+        
+        code {
+            background: #f3f4f6;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 0.9em;
+            color: #dc2626;
+        }
+        
+        pre {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 15px 0;
+            border: 1px solid #334155;
+        }
+        
+        pre code {
+            background: none;
+            padding: 0;
+            color: inherit;
+            font-size: 0.9em;
+            line-height: 1.6;
+        }
+        
+        .result-box {
+            background: #ecfdf5;
+            border: 2px solid #10b981;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        
+        .result-box h4 {
+            color: #065f46;
+            margin: 0 0 10px 0;
+            font-size: 1em;
+        }
+        
+        .screenshot-placeholder {
+            background: #e5e7eb;
+            padding: 60px 20px;
+            text-align: center;
+            border-radius: 8px;
+            margin: 20px 0;
+            color: #6b7280;
+            font-style: italic;
+            border: 2px dashed #9ca3af;
+        }
+        
+        ul {
+            margin: 15px 0 15px 30px;
+        }
+        
+        li {
+            margin-bottom: 8px;
+        }
+        
+        .prereq-box {
+            background: #fff7ed;
+            border: 2px solid #f97316;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        
+        .prereq-box h3 {
+            color: #9a3412;
+            margin: 0 0 15px 0;
+            padding: 0;
+            border: none;
+        }
+        
+        .footer {
+            margin-top: 50px;
+            padding-top: 30px;
+            border-top: 2px solid #e5e7eb;
+            text-align: center;
+            color: #6b7280;
+        }
+    </style>
+<meta name="robots" content="noindex, nofollow">
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Snowflake Openflow SPCS 시작하기</h1>
+        
+        <div class="meta">
+            <strong>⏱️ 소요 시간:</strong> 약 25분<br>
+            <strong>📋 목표:</strong> Openflow 환경 구축 및 Custom Connector를 통한 데이터 적재 확인
+        </div>
+        
+        <div class="prereq-box">
+            <h3>⚙️ 사전 준비</h3>
+            <ul>
+                <li>Snowflake Enterprise 계정 (AWS 또는 Azure)</li>
+                <li>ACCOUNTADMIN 권한</li>
+                <li>Snowsight 접근 권한</li>
+            </ul>
+        </div>
+
+        <!-- STEP 1 -->
+        <h2><span class="step-number">1</span>Core Snowflake 설정</h2>
+        
+        <p>Openflow Admin role을 생성하고 필요한 권한을 부여합니다.</p>
+        
+        <div class="step-box">
+            <h3>실행할 SQL</h3>
+            <pre><code>USE ROLE ACCOUNTADMIN;
+
+-- Openflow 관리자 역할 생성
+CREATE ROLE IF NOT EXISTS OPENFLOW_ADMIN;
+
+-- 필요한 권한 부여
+GRANT CREATE DATABASE ON ACCOUNT TO ROLE OPENFLOW_ADMIN;
+GRANT CREATE COMPUTE POOL ON ACCOUNT TO ROLE OPENFLOW_ADMIN;
+GRANT CREATE INTEGRATION ON ACCOUNT TO ROLE OPENFLOW_ADMIN;
+GRANT BIND SERVICE ENDPOINT ON ACCOUNT TO ROLE OPENFLOW_ADMIN;
+
+-- 현재 사용자에게 역할 부여
+GRANT ROLE OPENFLOW_ADMIN TO ROLE ACCOUNTADMIN;
+GRANT ROLE OPENFLOW_ADMIN TO USER &lt;YOUR_USER&gt;;</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <code>Statement executed successfully.</code>
+        </div>
+
+        <div class="step-box">
+            <h3>BCR Bundle 활성화</h3>
+            <pre><code>-- 현재 상태 확인
+CALL SYSTEM$BEHAVIOR_CHANGE_BUNDLE_STATUS('2025_06');
+
+-- 비활성화되어 있다면 활성화
+CALL SYSTEM$ENABLE_BEHAVIOR_CHANGE_BUNDLE('2025_06');</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <pre><code>| STATUS  |
+|---------|
+| ENABLED |</code></pre>
+        </div>
+
+        <div class="step-box">
+            <h3>설정 확인</h3>
+            <pre><code>-- 역할 확인
+SHOW ROLES LIKE 'OPENFLOW_ADMIN';
+
+-- 권한 확인
+SHOW GRANTS TO ROLE OPENFLOW_ADMIN;</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <p>다음 권한들이 표시되어야 합니다:</p>
+            <ul>
+                <li>CREATE DATABASE ON ACCOUNT</li>
+                <li>CREATE COMPUTE POOL ON ACCOUNT</li>
+                <li>CREATE INTEGRATION ON ACCOUNT</li>
+                <li>BIND SERVICE ENDPOINT ON ACCOUNT</li>
+            </ul>
+        </div>
+
+        <!-- STEP 2 -->
+        <h2><span class="step-number">2</span>Deployment 생성</h2>
+        
+        <div class="alert alert-warning">
+            <strong>⚠️ 중요</strong>
+            진행하기 전에 Snowsight에서 역할을 <code>OPENFLOW_ADMIN</code>으로 변경하세요.
+        </div>
+        
+        <div class="step-box">
+            <h3>Snowsight에서 진행</h3>
+            <ol>
+                <li><code>Work with data → Ingestion → Openflow</code> 메뉴로 이동</li>
+                <li><code>Deployments</code> 탭 클릭</li>
+                <li><code>Create Deployment</code> 버튼 클릭</li>
+                <li>Deployment 이름: <code>QUICKSTART_DEPLOYMENT</code> 입력</li>
+                <li>생성 마법사 완료</li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [Deployment 생성 화면 스크린샷]
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <p>약 5-10분 후 Deployment 상태가 <strong>ACTIVE</strong>로 변경됩니다.</p>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [Deployment ACTIVE 상태 스크린샷]
+        </div>
+
+        <!-- STEP 3 -->
+        <h2><span class="step-number">3</span>Runtime Role 생성</h2>
+        
+        <div class="step-box">
+            <h3>Runtime Role 및 리소스 생성</h3>
+            <pre><code>USE ROLE ACCOUNTADMIN;
+
+-- Runtime role 생성
+CREATE ROLE IF NOT EXISTS QUICKSTART_ROLE;
+
+-- 데이터베이스 생성
+CREATE DATABASE IF NOT EXISTS QUICKSTART_DATABASE;
+
+-- 웨어하우스 생성
+CREATE WAREHOUSE IF NOT EXISTS QUICKSTART_WH
+  WAREHOUSE_SIZE = MEDIUM
+  AUTO_SUSPEND = 300
+  AUTO_RESUME = TRUE;
+
+-- 권한 부여
+GRANT USAGE ON DATABASE QUICKSTART_DATABASE TO ROLE QUICKSTART_ROLE;
+GRANT USAGE ON WAREHOUSE QUICKSTART_WH TO ROLE QUICKSTART_ROLE;
+GRANT ROLE QUICKSTART_ROLE TO ROLE OPENFLOW_ADMIN;</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <code>Statement executed successfully.</code>
+        </div>
+
+        <div class="step-box">
+            <h3>External Access Integration 생성</h3>
+            <pre><code>-- 네트워크 규칙용 스키마 생성
+CREATE SCHEMA IF NOT EXISTS QUICKSTART_DATABASE.NETWORKS;
+
+-- Google API용 네트워크 규칙
+CREATE OR REPLACE NETWORK RULE google_api_network_rule
+  MODE = EGRESS
+  TYPE = HOST_PORT
+  VALUE_LIST = (
+    'admin.googleapis.com',
+    'oauth2.googleapis.com',
+    'www.googleapis.com',
+    'google.com',
+    'MYORG-MYACCOUNT.snowflakecomputing.com'
+  );
+
+-- Google Workspace 도메인용 (실제 도메인으로 변경)
+CREATE OR REPLACE NETWORK RULE workspace_domain_network_rule
+  MODE = EGRESS
+  TYPE = HOST_PORT
+  VALUE_LIST = ('your-domain.com');
+
+-- PostgreSQL 엔드포인트용 (실제 호스트로 변경)
+CREATE OR REPLACE NETWORK RULE postgres_network_rule
+  MODE = EGRESS
+  TYPE = HOST_PORT
+  VALUE_LIST = ('your-postgres-host.com:5432');
+
+-- External Access Integration 생성
+CREATE OR REPLACE EXTERNAL ACCESS INTEGRATION quickstart_access
+  ALLOWED_NETWORK_RULES = (
+    QUICKSTART_DATABASE.NETWORKS.google_api_network_rule,
+    QUICKSTART_DATABASE.NETWORKS.workspace_domain_network_rule,
+    QUICKSTART_DATABASE.NETWORKS.postgres_network_rule
+  )
+  ENABLED = TRUE;
+
+-- Runtime role에 권한 부여
+GRANT USAGE ON INTEGRATION quickstart_access TO ROLE QUICKSTART_ROLE;</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <code>Statement executed successfully.</code>
+        </div>
+
+        <div class="step-box">
+            <h3>생성 확인</h3>
+            <pre><code>-- Integration 확인
+SHOW INTEGRATIONS LIKE 'quickstart_access';
+
+-- 상세 정보 확인
+DESC INTEGRATION quickstart_access;</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <p><code>quickstart_access</code> integration이 <strong>ENABLED</strong> 상태로 표시됩니다.</p>
+        </div>
+
+        <!-- STEP 4 -->
+        <h2><span class="step-number">4</span>Runtime 생성</h2>
+        
+        <div class="step-box">
+            <h3>Snowsight에서 진행</h3>
+            <ol>
+                <li><code>Work with data → Ingestion → Openflow → Runtimes</code> 탭으로 이동</li>
+                <li><code>Create Runtime</code> 버튼 클릭</li>
+                <li>Runtime 이름: <code>QUICKSTART_RUNTIME</code></li>
+                <li>Runtime Role: <code>QUICKSTART_ROLE</code> 선택</li>
+                <li>External Access Integration: <code>quickstart_access</code> 선택</li>
+                <li>Compute Pool: 기존 pool 선택</li>
+                <li><code>Create</code> 클릭</li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [Runtime 생성 화면 스크린샷]
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <p>약 3-5분 후 Runtime 상태가 <strong>ACTIVE</strong>로 변경됩니다.</p>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [Runtime ACTIVE 상태 스크린샷]
+        </div>
+
+        <div class="alert alert-danger">
+            <strong>🚨 중요: Runtime이 열리지 않는 경우</strong>
+            <p>Runtime을 생성한 후 ACCOUNTADMIN 같은 시스템 role로 접근하면 runtime이 열리지 않습니다.</p>
+            <p><strong>해결 방법:</strong></p>
+            <ol>
+                <li>Snowsight 오른쪽 상단에서 현재 역할 확인</li>
+                <li>역할을 <code>OPENFLOW_ADMIN</code>으로 변경</li>
+                <li>Runtime 다시 열기</li>
+            </ol>
+        </div>
+
+        <div class="step-box">
+            <h3>Runtime Canvas 접근</h3>
+            <ol>
+                <li><code>QUICKSTART_RUNTIME</code> 이름 클릭</li>
+                <li>Canvas 화면 확인</li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [Runtime Canvas 화면 스크린샷]
+        </div>
+
+        <!-- STEP 5 -->
+        <h2><span class="step-number">5</span>F1 API 데이터 추출 및 적재</h2>
+        
+        <p>F1 API에서 최신 레이스 결과를 가져와 Snowflake에 적재합니다. Openflow Canvas에서 Processor를 연결하여 ELT 파이프라인을 구축합니다.</p>
+
+        <h3>5-1. Stage 생성</h3>
+        
+        <div class="step-box">
+            <h3>Snowflake Worksheet에서 실행</h3>
+            <pre><code>-- Stage 생성 (API에서 가져온 파일 저장용)
+CREATE OR REPLACE STAGE F1_API 
+    DIRECTORY = ( ENABLE = true );</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <code>Stage F1_API successfully created.</code>
+        </div>
+
+        <h3>5-2. API 호출 Processor 추가</h3>
+        
+        <div class="step-box">
+            <h3>Openflow Canvas에서 진행</h3>
+            <ol>
+                <li>Canvas 왼쪽 상단 툴바에서 Processor 아이콘(첫 번째) 클릭</li>
+                <li><code>InvokeHTTP</code> 검색 후 <strong>Add</strong> 클릭</li>
+                <li>추가된 Processor 더블클릭 또는 우클릭 → <strong>Configure</strong></li>
+                <li><strong>Settings</strong> 탭에서 이름을 <code>Call_JSON_F1_API_Race</code>로 변경</li>
+                <li><strong>Properties</strong> 탭에서:
+                    <ul>
+                        <li><strong>HTTP URL:</strong> <code>https://f1api.dev/api/current/last/race</code></li>
+                    </ul>
+                </li>
+                <li><strong>Relationships</strong> 탭에서:
+                    <ul>
+                        <li><strong>Response</strong>를 제외한 모든 relationship에 <strong>Terminate</strong> 선택</li>
+                    </ul>
+                </li>
+                <li><strong>Apply</strong> 클릭</li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [InvokeHTTP Processor 설정 화면 스크린샷]
+        </div>
+
+        <h3>5-3. Stage 저장 Processor 추가</h3>
+        
+        <div class="step-box">
+            <h3>Staging Processor 추가 및 연결</h3>
+            <ol>
+                <li><code>PutSnowflakeInternalStageFile</code> Processor 추가</li>
+                <li><code>Call_JSON_F1_API_Race</code> 위에 마우스 올리면 파란색 화살표 표시</li>
+                <li>화살표를 드래그하여 <code>PutSnowflakeInternalStageFile</code>에 연결</li>
+                <li>Create connection 창에서 <strong>Response</strong> relationship 선택 → <strong>Add</strong></li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [두 Processor 연결 화면 스크린샷]
+        </div>
+
+        <h3>5-4. Snowflake Connection Service 설정</h3>
+        
+        <div class="step-box">
+            <h3>Controller Service 생성</h3>
+            <ol>
+                <li><code>PutSnowflakeInternalStageFile</code> 더블클릭 → <strong>Properties</strong> 탭</li>
+                <li><strong>Snowflake Connection Service</strong> 오른쪽 점 3개 클릭 → <strong>Create new service</strong></li>
+                <li><code>SnowflakeConnectionService</code> 검색 → <strong>Add</strong></li>
+                <li>점 3개 클릭 → <strong>Go to service</strong></li>
+                <li>Service 오른쪽 점 3개 → <strong>Edit</strong></li>
+                <li>다음 정보 입력:
+                    <ul>
+                        <li><strong>Authentication Strategy:</strong> Password</li>
+                        <li><strong>Account:</strong> Snowflake Account Identifier</li>
+                        <li><strong>User:</strong> Openflow 사용자명</li>
+                        <li><strong>Password:</strong> Openflow 사용자 비밀번호</li>
+                        <li><strong>Default Database:</strong> QUICKSTART_DATABASE</li>
+                        <li><strong>Default Schema:</strong> PUBLIC</li>
+                        <li><strong>Default Warehouse:</strong> QUICKSTART_WH</li>
+                    </ul>
+                </li>
+                <li><strong>Apply</strong> 클릭</li>
+                <li>Service 오른쪽 점 3개 → <strong>Enable</strong></li>
+                <li>Scope: <strong>Service Only</strong> 선택 → <strong>Enable</strong></li>
+                <li>왼쪽 상단 <strong>Back to processor</strong> 클릭</li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [SnowflakeConnectionService 설정 화면 스크린샷]
+        </div>
+
+        <h3>5-5. Staging Processor 설정 완료</h3>
+        
+        <div class="step-box">
+            <h3>PutSnowflakeInternalStageFile 설정</h3>
+            <ol>
+                <li><strong>Settings</strong> 탭: 이름을 <code>Put_JSON_In_Internal_Stage</code>로 변경</li>
+                <li><strong>Properties</strong> 탭:
+                    <ul>
+                        <li><strong>Stage Type:</strong> Named Internal Stage</li>
+                        <li><strong>Stage Name:</strong> <code>F1_API</code></li>
+                        <li><strong>File Name:</strong> <code>RACE_${now():toNumber():formatInstant("yyyy_MM_dd_HH_mm_ss", "CET")}</code></li>
+                    </ul>
+                </li>
+                <li><strong>Relationships</strong> 탭: <strong>Failure</strong>, <strong>Success</strong> 모두 <strong>Terminate</strong> 선택</li>
+                <li><strong>Apply</strong></li>
+            </ol>
+        </div>
+
+        <h3>5-6. 첫 번째 테스트 실행</h3>
+        
+        <div class="step-box">
+            <h3>Processor 실행</h3>
+            <ol>
+                <li><code>Put_JSON_In_Internal_Stage</code> 우클릭 → <strong>Start</strong></li>
+                <li><code>Call_JSON_F1_API_Race</code> 우클릭 → <strong>Run once</strong></li>
+                <li>Processor 위에 숫자가 표시되며 데이터가 흐르는 것을 확인</li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [Processor 실행 화면 스크린샷]
+        </div>
+        
+        <div class="step-box">
+            <h3>Stage에 파일 저장 확인</h3>
+            <pre><code>-- Stage에 RACE 파일이 있는지 확인
+LIST @F1_API pattern ='.*RACE.*';</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <p>RACE_로 시작하는 JSON 파일이 표시됩니다.</p>
+            <pre><code>name                          size  ...
+-----------------------------  ----  ...
+F1_API/RACE_2025_10_17_...   2048  ...</code></pre>
+        </div>
+
+        <h3>5-7. RAW 테이블 생성</h3>
+        
+        <div class="step-box">
+            <h3>테이블 및 File Format 생성</h3>
+            <pre><code>-- RAW 데이터 저장용 테이블 (VARIANT 컬럼 사용)
+CREATE OR REPLACE TABLE RAW_RACE (
+    v VARIANT,
+    insert_date TIMESTAMP_LTZ
+);
+
+-- JSON 파일 형식 정의
+CREATE OR REPLACE FILE FORMAT json_format
+  TYPE = JSON
+  STRIP_OUTER_ARRAY = TRUE;</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <code>Table RAW_RACE successfully created.<br>File format JSON_FORMAT successfully created.</code>
+        </div>
+
+        <h3>5-8. COPY INTO Processor 추가</h3>
+        
+        <div class="step-box">
+            <h3>데이터 로드 Processor 설정</h3>
+            <ol>
+                <li><code>ExecuteSQLStatement</code> Processor 추가</li>
+                <li><code>Put_JSON_In_Internal_Stage</code>에서 연결:
+                    <ul>
+                        <li>먼저 <code>Put_JSON_In_Internal_Stage</code> 더블클릭 → <strong>Relationships</strong> 탭</li>
+                        <li><strong>Success</strong> Terminate 체크 해제 → <strong>Apply</strong></li>
+                        <li>파란 화살표로 <code>ExecuteSQLStatement</code>에 연결</li>
+                        <li><strong>Success</strong> relationship 선택 → <strong>Add</strong></li>
+                    </ul>
+                </li>
+                <li><code>ExecuteSQLStatement</code> 더블클릭</li>
+                <li><strong>Settings</strong> 탭: 이름을 <code>Copy_JSON_Into_Variant_Table</code>로 변경</li>
+                <li><strong>Properties</strong> 탭:
+                    <ul>
+                        <li><strong>Connection Pooling Service:</strong> 앞서 생성한 <code>SnowflakeConnectionService</code> 선택</li>
+                        <li><strong>SQL:</strong> 아래 SQL 입력</li>
+                    </ul>
+                </li>
+            </ol>
+            <pre><code>COPY INTO RAW_RACE (v, insert_date)
+FROM (
+    SELECT 
+        PARSE_JSON($1),
+        CURRENT_TIMESTAMP(0)
+    FROM @F1_API
+)
+FILE_FORMAT = (FORMAT_NAME = 'json_format')
+PATTERN = '.*RACE.*';</code></pre>
+            <ol start="6">
+                <li><strong>Relationships</strong> 탭: <strong>Failure</strong>, <strong>Success</strong> 모두 <strong>Terminate</strong></li>
+                <li><strong>Apply</strong></li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [ExecuteSQLStatement 설정 화면 스크린샷]
+        </div>
+
+        <h3>5-9. 전체 파이프라인 테스트</h3>
+        
+        <div class="step-box">
+            <h3>전체 Workflow 실행</h3>
+            <ol>
+                <li><code>Copy_JSON_Into_Variant_Table</code> 우클릭 → <strong>Start</strong></li>
+                <li><code>Call_JSON_F1_API_Race</code> 우클릭 → <strong>Run once</strong></li>
+                <li>데이터가 모든 Processor를 거쳐 흐르는 것을 확인</li>
+            </ol>
+        </div>
+        
+        <div class="screenshot-placeholder">
+            📸 [전체 파이프라인 실행 화면 스크린샷]
+        </div>
+        
+        <div class="step-box">
+            <h3>데이터 적재 확인</h3>
+            <pre><code>-- RAW 테이블에 데이터가 들어왔는지 확인
+SELECT * FROM RAW_RACE;</code></pre>
+        </div>
+        
+        <div class="result-box">
+            <h4>✅ 예상 결과</h4>
+            <p>F1 레이스 데이터가 VARIANT 형식으로 저장되어 있습니다.</p>
+            <pre><code>V                                    INSERT_DATE
+-----------------------------------  --------------------
+{                                    2025-10-17 14:23:45
+  "raceId": 1234,
+  "raceName": "Hungarian Grand Prix",
+  "circuitId": 10,
+  ...
+}</code></pre>
+        </div>
+
+        <div class="alert alert-success">
+            <strong>🎉 성공!</strong>
+            F1 API에서 데이터를 추출하여 Snowflake 테이블에 성공적으로 적재했습니다.
+        </div>
+
+        <h3>5-10. (선택) 자동 스케줄링 설정</h3>
+        
+        <div class="step-box">
+            <h3>정기적 실행 설정</h3>
+            <ol>
+                <li><code>Call_JSON_F1_API_Race</code> 우클릭 → <strong>Configure</strong></li>
+                <li><strong>Scheduling</strong> 탭에서 다음 중 선택:
+                    <ul>
+                        <li><strong>Timer driven:</strong> 초 단위 (예: 604800초 = 1주)</li>
+                        <li><strong>CRON driven:</strong> CRON 표현식 (예: <code>0 10 * * 1</code> = 매주 월요일 오전 10시)</li>
+                    </ul>
+                </li>
+                <li><strong>Apply</strong> 후 <code>Call_JSON_F1_API_Race</code> 우클릭 → <strong>Start</strong></li>
+            </ol>
+        </div>
+        
+        <div class="alert alert-success">
+            <strong>💡 자동화 완료</strong>
+            설정한 스케줄에 따라 자동으로 F1 API 데이터가 수집됩니다.
+        </div>
+
+        <!-- 정리 -->
+        <h2>🧹 환경 정리 (선택)</h2>
+        
+        <p>테스트 완료 후 리소스를 삭제하려면:</p>
+        
+        <div class="step-box">
+            <pre><code>-- Snowsight에서 Runtime 삭제
+-- Snowsight에서 Deployment 삭제
+
+-- SQL로 리소스 삭제
+USE ROLE ACCOUNTADMIN;
+
+DROP INTEGRATION IF EXISTS quickstart_access;
+DROP WAREHOUSE IF EXISTS QUICKSTART_WH;
+DROP DATABASE IF EXISTS QUICKSTART_DATABASE;
+DROP ROLE IF EXISTS QUICKSTART_ROLE;
+DROP ROLE IF EXISTS OPENFLOW_ADMIN;</code></pre>
+        </div>
+
+        <div class="alert alert-warning">
+            <strong>⚠️ 주의</strong>
+            프로덕션 환경에서는 삭제하기 전에 데이터 백업을 확인하세요.
+        </div>
+
+        <div class="footer">
+            <p><strong>📝 Snowflake Openflow SPCS 실전 가이드</strong></p>
+            <p>작성일: 2025년 10월 17일</p>
+        </div>
+    </div>
+</body>
+</html>

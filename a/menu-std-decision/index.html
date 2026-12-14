@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>배달앱 상품명 46개를 표준 메뉴로 묶기: Snowflake Decision으로 메뉴명 표준화</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: #f2f2f2; font-family: "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: #242424; }
+  .guide { position: sticky; top: 0; z-index: 2; background: #0e1a2b; color: #e9eff8; font-size: 14px; line-height: 1.7; padding: 12px 20px; }
+  .guide b { color: #7fd3f2; }
+  .guide button { margin: 0 8px; padding: 4px 12px; border-radius: 6px; border: 0; background: #29b5e8; color: #fff; font: inherit; cursor: pointer; }
+  .guide #msg { color: #ffd479; }
+  #article { max-width: 720px; margin: 28px auto 80px; background: #fff; padding: 48px 56px; box-sizing: border-box; }
+  h1 { font-size: 40px; line-height: 1.25; margin: 0 0 12px; }
+  h1 + h3 { font-size: 21px; font-weight: 400; color: #6b6b6b; margin: 0 0 32px; line-height: 1.5; }
+  h2 { font-size: 26px; margin: 48px 0 12px; }
+  h3 { font-size: 20px; margin: 36px 0 8px; }
+  p, li { font-size: 19px; line-height: 1.8; }
+  pre { background: #f2f2f2; padding: 18px 20px; font-size: 14px; line-height: 1.6; overflow-x: auto; white-space: pre; font-family: Menlo, monospace; }
+  code { font-family: Menlo, monospace; font-size: .88em; background: #f2f2f2; padding: 1px 4px; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  figure { margin: 32px 0; }
+  figure img { width: 100%; display: block; }
+  figcaption { font-size: 14px; color: #6b6b6b; text-align: center; margin-top: 8px; }
+  hr { border: 0; text-align: center; margin: 40px 0; }
+  hr::before { content: "· · ·"; letter-spacing: .5em; color: #999; }
+</style>
+<meta name="robots" content="noindex, nofollow">
+</head>
+<body>
+<article id="article">
+<h1>배달앱 상품명 46개를 표준 메뉴로 묶기: Snowflake Decision으로 메뉴명 표준화</h1>
+<h3>"후반양반", "[리뷰]후양반반", "반반 (후/양)"을 SQL로 본사 메뉴에 붙이고, 애매한 건 사람에게 넘긴 기록</h3>
+
+<p>외식 프랜차이즈 데이터팀과 이야기하다가, 배달앱 매출을 메뉴별로 뽑으면 숫자가 안 맞는다는 얘기를 들었습니다. 점주가 배달의민족, 쿠팡이츠, 요기요에 상품을 직접 올리다 보니 같은 메뉴가 매장마다 다른 이름으로 들어가 있었고, 앞에 붙은 "리뷰-" 같은 이벤트 문구도 제각각이었다고 해요.</p>
+
+<p>이 문제를 Snowflake Decision으로 풀어 봤는데, 고객 데이터는 쓰지 않았습니다. 가상 브랜드 "A치킨"의 메뉴 마스터와 점주 상품명 46개를 직접 만들었고, 글에 나오는 숫자는 전부 서울 리전 Snowflake 계정에서 실제로 돌려서 나온 값입니다.</p>
+
+<h2>반반치킨 하나가 상품명 다섯 개로</h2>
+
+<figure><img src="img/01_problem.png" alt="반반치킨이 다섯 가지 상품명으로 흩어진 주문 수"><figcaption>같은 반반치킨, 다섯 가지 상품명</figcaption></figure>
+
+<p>데모 데이터에서 반반치킨은 "후반양반", "후라이드반+양념반", "반반치킨", "[리뷰]후양반반", "반반 (후/양)" 다섯 이름으로 올라가 있습니다. 상품명 그대로 GROUP BY 하면 제일 큰 덩어리가 1,672건인데, 다섯 개를 합친 실제 주문은 6,691건이에요.</p>
+
+<p>매핑 엑셀이나 정규식 사전으로 막을 수도 있습니다. 그런데 "후반양반"을 반반치킨으로 읽는 규칙을 만들려면 누군가 그 이름을 먼저 봐야 하죠. 점주가 이벤트 때마다 이름을 바꾸면 담당자는 그걸 뒤쫓아 가며 사전에 한 줄씩 넣게 됩니다.</p>
+
+<h2>Snowflake Decision이 돌려주는 것</h2>
+
+<p>Snowflake Decision은 <code>AI_COMPLETE</code>에 <code>model =&gt; 'snowflake-decision'</code>을 넘겨서 쓰는 Cortex AI 모델이고, 2026년 12월 기준 Preview 기능입니다. 평가할 텍스트(<code>state</code>)와 질문(<code>questions</code>)을 넘기면 자유 문장 대신 정해진 모양의 JSON으로 답을 돌려줍니다.</p>
+
+<p>이번에 쓴 질문 유형은 <code>choice</code>입니다. 보기를 넘기면 고른 보기와 함께 보기별 확률(<code>probabilities</code>)과 <code>confidence</code>가 같이 옵니다. 판정이 틀릴 수 있으니, 이 두 숫자를 보고 확신이 낮은 판정만 골라 사람에게 넘겼습니다.</p>
+
+<p>호출하려면 계정의 <code>CORTEX_ENABLED_CROSS_REGION</code>이 <code>'AWS_US'</code>, <code>'AWS_GLOBAL'</code>, <code>'ANY_REGION'</code> 중 하나여야 합니다. 데모에 쓴 서울 리전 계정은 <code>ANY_REGION</code>으로 열려 있었어요. 자세한 내용은 <a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/snowflake-decision">Snowflake Decision 문서</a>에 있습니다.</p>
+
+<h2>준비한 표 두 개</h2>
+
+<pre><code>-- 본사 표준 메뉴 마스터 (14행)
+CREATE TABLE MENU_MASTER (SKU STRING, STD_NAME STRING, DESCR STRING);
+-- ('H01','반반치킨','후라이드 반 + 양념 반, 뼈 있음')
+-- ('H02','반반치킨 순살','후라이드 반 + 양념 반, 뼈 없는 순살')
+-- ...
+-- ('NONE','표준 메뉴 아님','위 목록에 없는 메뉴, 이벤트 문구, 비품 등')
+
+-- 플랫폼 x 매장별 게시 상품명과 30일 주문 수 (276행)
+CREATE TABLE STORE_LISTINGS (PLATFORM STRING, STORE_ID STRING,
+                             POSTED_NAME STRING, ORDERS_30D NUMBER);</code></pre>
+
+<p>메뉴 마스터에는 <code>NONE</code> 보기를 일부러 넣었습니다. 목록에 없는 상품을 제일 비슷한 메뉴에 억지로 붙이지 말고 "없음"을 고르라고 넣은 보기예요.</p>
+
+<h2>1차 판정: 메뉴 마스터를 그대로 보기로 넘기기</h2>
+
+<pre><code>CREATE TABLE MENU_MAP_V1 AS
+WITH crit AS (
+  SELECT OBJECT_AGG(SKU, (STD_NAME || ' - ' || DESCR)::VARIANT) AS C
+  FROM MENU_MASTER
+), names AS (
+  SELECT DISTINCT POSTED_NAME FROM STORE_LISTINGS
+)
+SELECT n.POSTED_NAME,
+  PARSE_JSON(AI_COMPLETE(model =&gt; 'snowflake-decision', prompt =&gt; TO_JSON(OBJECT_CONSTRUCT(
+    'state', n.POSTED_NAME,
+    'questions', OBJECT_CONSTRUCT('menu', OBJECT_CONSTRUCT(
+      'type', 'choice',
+      'instructions', '배달앱 상품명이 가리키는 본사 표준 메뉴는?',
+      'criteria', c.C)))))) AS D
+FROM names n CROSS JOIN crit c;</code></pre>
+
+<p><code>OBJECT_AGG</code>로 메뉴 마스터를 <code>{SKU: 설명}</code> 객체로 바꿔 <code>criteria</code>에 넣었기 때문에, 메뉴가 바뀌어도 마스터 테이블만 고치면 됩니다. 판정은 게시 내역 276건에서 중복을 뺀 상품명 46개에만 돌렸습니다.</p>
+
+<p>X-Small 웨어하우스에서 46개를 판정하는 데 3.6초 걸렸고, 미리 달아 둔 정답과 비교해 보니 42개가 맞았습니다.</p>
+
+<figure><img src="img/03_response.png" alt="Snowflake Decision choice 응답 JSON과 보기별 확률"><figcaption>"리뷰-후양 순살 반반"의 실제 응답</figcaption></figure>
+
+<p>"리뷰-후양 순살 반반"은 반반치킨 순살(H02)을 98.1% 확률로 골랐고 confidence는 0.953이었습니다. 문서에 따르면 confidence는 확률 분포 전체의 엔트로피로 계산하기 때문에 1등 확률보다 조금 낮게 나옵니다.</p>
+
+<h2>틀린 네 건과 지시문에 넣은 규칙</h2>
+
+<p>1차에서 틀린 건 "후치세트"(후라이드치킨으로 판정), "신메뉴 로제치킨"(양념치킨), "1인 후라이드 반마리"(후라이드치킨), "양념반 간장반"(반반치킨) 네 개였습니다. "후치"가 후라이드+치즈볼 세트라는 건 본사 사람만 아는 약어라서, 이런 약어와 판단 기준을 <code>instructions</code>에 직접 적어 줬습니다.</p>
+
+<pre><code>'instructions',
+  '점주가 배달앱에 올린 상품명이다. [리뷰이벤트], ★, 이모지 같은 홍보 문구는 무시한다. '
+  || '약어: 후=후라이드, 양=양념, 간=간장, 감튀=감자튀김, 후치=후라이드+치즈볼. '
+  || '순살 표기가 없으면 뼈 있는 메뉴다. 반마리, 다른 소스 조합, 추가 옵션처럼 '
+  || '목록에 없는 상품은 NONE을 고른다. '
+  || '이 상품명이 가리키는 본사 표준 메뉴는?'</code></pre>
+
+<figure><img src="img/04_rules_before_after.png" alt="규칙 추가 전후 판정과 confidence 비교"><figcaption>규칙 추가 전후 비교, 46개 중 6개 발췌</figcaption></figure>
+
+<p>정답은 44개로 늘었고, "후치세트"는 confidence가 0.08에서 0.84로 올랐습니다. 반대로 떨어진 이름도 있었어요. "코카콜라1.25"는 두 번 다 맞혔는데 confidence가 0.96에서 0.62로 내려갔습니다. 그래서 규칙을 고칠 때마다 46개 전체를 다시 돌려 1차 결과와 나란히 놓고 봤습니다.</p>
+
+<h2>0.6 아래는 사람에게</h2>
+
+<figure><img src="img/05_confidence.png" alt="2차 판정의 confidence 분포와 기준값 0.6"><figcaption>2차 판정 46개의 confidence 분포</figcaption></figure>
+
+<p>2차에서도 틀린 "1인 후라이드 반마리"(0.466)와 "양념반 간장반"(0.589)은 둘 다 0.6 아래였습니다. 0.6 이상만 자동 반영하면 42개가 들어가는데, 이 42개는 전부 정답이었어요. 검토 대기로 남은 4개에는 판정은 맞았지만 확신이 낮았던 "신메뉴 로제치킨"과 "케이준 감튀"도 들어 있습니다.</p>
+
+<p>0.6은 이 데모 데이터를 보고 고른 값이라, 실제 메뉴 마스터와 상품명으로 다시 돌려 보고 정해야 합니다.</p>
+
+<h2>매핑 테이블에 쌓고 새 이름만 매일 판정하기</h2>
+
+<pre><code>CREATE TABLE MENU_NAME_MAP AS
+SELECT POSTED_NAME,
+       D:answers.menu.choice::STRING    AS SKU,
+       D:answers.menu.confidence::FLOAT AS CONFIDENCE,
+       IFF(D:answers.menu.confidence &gt;= 0.6, 'AUTO', 'REVIEW') AS STATUS,
+       CURRENT_TIMESTAMP() AS MAPPED_AT
+FROM MENU_MAP_V2;
+
+-- 프로시저 MAP_NEW_MENU_NAMES(): MENU_NAME_MAP에 없는 상품명만 골라
+-- 같은 Decision 판정을 돌리고 MERGE로 추가한다
+CREATE TASK MAP_NEW_MENU_NAMES_DAILY
+  WAREHOUSE = COMPUTE_WH
+  SCHEDULE = 'USING CRON 0 6 * * * Asia/Seoul'
+AS
+  CALL MAP_NEW_MENU_NAMES();</code></pre>
+
+<p>한 번 판정한 이름은 다시 판정하지 않으니, Decision 호출 수는 그날 새로 생긴 상품명 수만큼만 늘어납니다. 테스트로 쿠팡이츠 게시 내역에 "[1+1이벤트] 간장 순살치킨"을 넣고 프로시저를 돌렸더니 간장치킨 순살(S02), confidence 0.915로 자동 반영됐습니다.</p>
+
+<p>검토 대기 건은 담당자가 SKU를 골라 상태만 바꿔 주면 되고, 다음 날부터 그 이름은 판정 없이 매핑됩니다.</p>
+
+<pre><code>UPDATE MENU_NAME_MAP SET SKU = 'NONE', STATUS = 'MANUAL'
+WHERE POSTED_NAME = '양념반 간장반';</code></pre>
+
+<h2>표준 메뉴 기준으로 다시 집계</h2>
+
+<pre><code>CREATE VIEW ORDERS_BY_STD_MENU AS
+SELECT IFF(m.STATUS = 'REVIEW', '검토 대기', mm.STD_NAME) AS STD_MENU,
+       COUNT(DISTINCT l.POSTED_NAME) AS NAME_VARIANTS,
+       COUNT(DISTINCT l.STORE_ID)    AS STORES,
+       SUM(l.ORDERS_30D)             AS ORDERS_30D
+FROM STORE_LISTINGS l
+JOIN MENU_NAME_MAP m USING (POSTED_NAME)
+LEFT JOIN MENU_MASTER mm ON mm.SKU = m.SKU
+GROUP BY 1;</code></pre>
+
+<figure><img src="img/06_aggregate.png" alt="표준화 전후 주문 수 상위 8개 비교"><figcaption>상품명 기준 집계와 표준 메뉴 기준 집계</figcaption></figure>
+
+<p>상품명 46개가 표준 메뉴 13개와 "표준 메뉴 아님", "검토 대기"로 정리됐습니다. 상품명 기준으로는 후라이드치킨(1,801건)이 1위였는데, 표준 메뉴로 묶으니 반반치킨이 6,691건으로 1위에 올라섰어요.</p>
+
+<h2>운영에 올리기 전에 확인할 것</h2>
+
+<ul>
+<li><strong>보기 개수 한도.</strong> <code>choice</code> 질문 하나에 보기는 2~255개까지입니다. 메뉴 마스터가 이보다 크면 카테고리(치킨, 사이드, 음료, 세트)를 먼저 고르고 그 안에서 SKU를 고르는 두 단계로 나눠야 해요. 이번 데모에서는 해 보지 않았습니다.</li>
+<li><strong>비용.</strong> 이 글에서는 크레딧 사용량을 재지 않았습니다. 호출 수가 새로 생긴 상품명 수로 정해지니까, 하루에 신규 상품명이 몇 개나 생기는지부터 세어 보면 규모가 나옵니다.</li>
+<li><strong>기준값을 정할 정답.</strong> 데모에서는 정답 라벨을 직접 만들었습니다. 이미 쓰고 있는 매핑 엑셀이 있다면 그게 그대로 정답 라벨이 됩니다.</li>
+<li><strong>Preview 상태.</strong> 2026년 12월 기준 Preview라서, 운영 일정에 넣기 전에 GA 여부를 확인해야 합니다.</li>
+<li><strong>응답 속도가 중요하다면 <code>snowflake-decision-fast</code>.</strong> 2026년 10월에 Private Preview로 나온 저지연 모델이고, <code>AI_COMPLETE</code>에서 모델 이름만 바꿔 쓰면 됩니다(<a href="https://www.snowflake.com/en/blog/snowflake-decision-fast-low-latency-ai-decisions/">Snowflake 블로그 "Introducing Snowflake Decision Fast"</a>, 2026-10-19). 데모 계정에는 열려 있지 않아서 이번에는 돌려 보지 못했어요. 하루 한 번 새 상품명을 배치로 판정하는 작업이라 기본 모델로도 충분했습니다.</li>
+</ul>
+
+<hr>
+
+<p>궁금한 점이 있거나 가지고 계신 메뉴 데이터로 직접 돌려 보고 싶으신 분은 댓글이나 문의 편하게 남겨 주세요.</p>
+
+<h3>더 알아보기</h3>
+<ul>
+<li><a href="https://docs.snowflake.com/en/user-guide/snowflake-cortex/snowflake-decision">Snowflake 문서: Cortex AI Functions, Snowflake Decision</a></li>
+<li><a href="https://www.snowflake.com/en/blog/snowflake-decision-fast-low-latency-ai-decisions/">Snowflake 블로그: Introducing Snowflake Decision Fast</a></li>
+</ul>
+</article>
+
+</body>
+</html>

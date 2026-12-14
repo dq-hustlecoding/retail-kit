@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snowflake Intelligence 처음부터 시작해보기 (2편) — Cortex Search로 문서 기반 질의응답 구축하기</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.8;
+            max-width: 740px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            color: #242424;
+            background-color: #ffffff;
+        }
+        
+        /* 제목 - 가장 큰 텍스트 */
+        h1 {
+            font-size: 32px;
+            font-weight: 700;
+            line-height: 1.3;
+            margin: 40px 0 20px 0;
+            color: #242424;
+        }
+        
+        /* 부제 - 중간 크기 텍스트 */
+        h2 {
+            font-size: 24px;
+            font-weight: 600;
+            line-height: 1.4;
+            margin: 32px 0 16px 0;
+            color: #242424;
+        }
+        
+        /* 일반 텍스트 */
+        p, li, code, pre {
+            font-size: 18px;
+            line-height: 1.8;
+            margin: 16px 0;
+            color: #242424;
+        }
+        
+        ul, ol {
+            padding-left: 30px;
+            margin: 16px 0;
+        }
+        
+        li {
+            margin: 8px 0;
+        }
+        
+        code {
+            background-color: #f6f6f6;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 16px;
+        }
+        
+        pre {
+            background-color: #f6f6f6;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            border-left: 4px solid #29B6F6;
+        }
+        
+        pre code {
+            background-color: transparent;
+            padding: 0;
+            font-size: 15px;
+        }
+        
+        .screenshot-placeholder {
+            background-color: #f0f0f0;
+            border: 2px dashed #cccccc;
+            padding: 40px;
+            text-align: center;
+            margin: 24px 0;
+            border-radius: 8px;
+            font-size: 18px;
+            color: #666666;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 24px 0;
+            font-size: 18px;
+        }
+        
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        
+        th {
+            background-color: #f6f6f6;
+            font-weight: 600;
+        }
+        
+        .highlight {
+            background-color: #fff9c4;
+            padding: 2px 4px;
+        }
+        
+        .note {
+            background-color: #e3f2fd;
+            border-left: 4px solid #2196F3;
+            padding: 16px;
+            margin: 24px 0;
+            border-radius: 4px;
+        }
+        
+        hr {
+            border: none;
+            border-top: 1px solid #e0e0e0;
+            margin: 40px 0;
+        }
+    </style>
+<meta name="robots" content="noindex, nofollow">
+</head>
+<body>
+
+<h1>Snowflake Intelligence 처음부터 시작해보기 (2편) — Cortex Search로 문서 기반 질의응답 구축하기</h1>
+
+<p>Hands-on Lab: PDF 문서를 Cortex Search로 검색하고 Intelligence Agent와 연동하여 문서 기반 AI 어시스턴트 만들기</p>
+
+<hr>
+
+<h1>1. 소개</h1>
+
+<h2>2편에서 다룰 내용</h2>
+
+<p>1편에서는 Cortex Analyst를 활용하여 <strong>구조화된 데이터</strong>(테이블, SQL)를 자연어로 분석하는 방법을 배웠습니다.</p>
+
+<p>이번 2편에서는 <strong>비구조화된 데이터</strong>(PDF, 문서, 매뉴얼 등)를 다루는 방법을 알아봅니다:</p>
+
+<ul>
+    <li><strong>Cortex Search</strong>: PDF 문서를 시맨틱 검색으로 질의</li>
+    <li><strong>Document AI</strong>: PDF 파싱 및 청크 생성 자동화</li>
+    <li><strong>Intelligence Agent 통합</strong>: 1편의 Analyst + 2편의 Search를 하나의 Agent에서 사용</li>
+</ul>
+
+<h2>실습 시나리오</h2>
+
+<p>Tasty Bytes의 운영 매뉴얼, 정책 문서, 메뉴 가이드 등의 PDF 문서를 업로드하고, 직원들이 자연어로 질문하면 관련 문서를 찾아 답변하는 AI 어시스턴트를 구축합니다.</p>
+
+<p><strong>예시 질문:</strong></p>
+<ul>
+    <li>"신규 가맹점 오픈 절차가 어떻게 되나요?"</li>
+    <li>"알레르기 대응 가이드라인을 알려주세요"</li>
+    <li>"메뉴 원가 계산 방법은?"</li>
+</ul>
+
+<hr>
+
+<h1>2. 사전 준비사항</h1>
+
+<h2>필요한 권한</h2>
+
+<pre><code>-- ACCOUNTADMIN 또는 다음 권한이 필요합니다:
+-- CREATE STAGE
+-- CREATE TABLE
+-- USAGE ON CORTEX (PARSE_DOCUMENT, SPLIT_TEXT, SEARCH)</code></pre>
+
+<h2>필요한 Snowflake 기능</h2>
+
+<ul>
+    <li>✅ Cortex AI 기능 활성화 (Trial/Enterprise 계정)</li>
+    <li>✅ Snowsight UI 접근</li>
+    <li>✅ 1편에서 생성한 FROSTBYTE_TASTY_BYTES 데이터베이스</li>
+    <li>✅ 실습용 PDF 파일 (예: 회사 정책 문서, 매뉴얼 등)</li>
+</ul>
+
+<hr>
+
+<h1>Step 1: Stage 생성 및 PDF 업로드</h1>
+
+<h2>1.1 Stage 생성</h2>
+
+<p>Stage는 Snowflake에서 파일을 저장하는 공간입니다. PDF 문서를 업로드할 Internal Stage를 생성합니다.</p>
+
+<pre><code>-- 데이터베이스 및 웨어하우스 설정
+USE ROLE ACCOUNTADMIN;
+USE DATABASE FROSTBYTE_TASTY_BYTES;
+USE WAREHOUSE TASTY_BI_WH;
+
+-- PDF 파일을 저장할 Stage 생성
+CREATE OR REPLACE STAGE SI_STAGE
+    DIRECTORY = (ENABLE = TRUE)
+    COMMENT = 'Stage for Snowflake Intelligence PDF documents';
+
+-- Stage 확인
+SHOW STAGES;</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: SHOW STAGES 실행 결과]</div>
+
+<p>실행 결과에서 <code>SI_STAGE</code>가 생성된 것을 확인할 수 있습니다.</p>
+
+<h2>1.2 PDF 파일 업로드</h2>
+
+<p>Snowsight UI를 통해 PDF 파일을 Stage에 업로드합니다.</p>
+
+<p><strong>업로드 방법:</strong></p>
+
+<ol>
+    <li>Snowsight 좌측 메뉴에서 <strong>Data</strong> → <strong>Databases</strong> 선택</li>
+    <li><strong>FROSTBYTE_TASTY_BYTES</strong> 데이터베이스 클릭</li>
+    <li><strong>Stages</strong> 탭 선택</li>
+    <li><strong>SI_STAGE</strong> 클릭</li>
+    <li>우측 상단의 <strong>+ Files</strong> 버튼 클릭</li>
+    <li>PDF 파일을 드래그 앤 드롭 또는 파일 선택</li>
+    <li><strong>Upload</strong> 클릭</li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Stage 파일 업로드 UI]</div>
+
+<div class="screenshot-placeholder">[스크린샷: 업로드 완료된 PDF 파일 목록]</div>
+
+<h2>1.3 업로드된 파일 확인</h2>
+
+<pre><code>-- Stage에 업로드된 파일 목록 확인
+LIST @SI_STAGE;</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: LIST @SI_STAGE 실행 결과]</div>
+
+<hr>
+
+<h1>Step 2: PDF 파싱 및 데이터 추출</h1>
+
+<h2>2.1 원본 텍스트 저장 테이블 생성</h2>
+
+<p>PDF에서 추출한 원본 텍스트를 저장할 테이블을 생성합니다.</p>
+
+<pre><code>-- PDF에서 추출된 원본 텍스트 저장
+CREATE OR REPLACE TABLE PDF_RAW_DATA (
+    RELATIVE_PATH STRING,
+    EXTRACTED_CONTENT STRING,
+    PROCESSING_TIMESTAMP TIMESTAMP DEFAULT CURRENT_TIMESTAMP(),
+    EXTRACTION_METHOD STRING DEFAULT 'CORTEX.PARSE_DOCUMENT'
+);</code></pre>
+
+<h2>2.2 PARSE_DOCUMENT로 PDF 텍스트 추출</h2>
+
+<p>Snowflake의 <code>CORTEX.PARSE_DOCUMENT</code> 함수를 사용하여 PDF에서 텍스트를 자동으로 추출합니다.</p>
+
+<pre><code>-- PARSE_DOCUMENT를 사용하여 PDF에서 텍스트 추출
+INSERT INTO PDF_RAW_DATA (RELATIVE_PATH, EXTRACTED_CONTENT)
+SELECT 
+    RELATIVE_PATH,
+    TO_VARCHAR(
+        SNOWFLAKE.CORTEX.PARSE_DOCUMENT(
+            '@SI_STAGE',
+            RELATIVE_PATH,
+            {'mode': 'LAYOUT'}
+        ):content
+    ) AS EXTRACTED_CONTENT
+FROM 
+    DIRECTORY('@SI_STAGE')
+WHERE
+    RELATIVE_PATH LIKE '%.pdf';</code></pre>
+
+<div class="note">
+    <p><strong>💡 핵심 포인트:</strong></p>
+    <ul>
+        <li><code>CORTEX.PARSE_DOCUMENT</code>: PDF, DOCX, PPTX 등 다양한 문서 포맷 지원</li>
+        <li><code>mode: LAYOUT</code>: 문서의 레이아웃을 유지하면서 텍스트 추출</li>
+        <li><code>DIRECTORY()</code>: Stage의 메타데이터를 테이블처럼 쿼리</li>
+    </ul>
+</div>
+
+<h2>2.3 추출 결과 확인</h2>
+
+<pre><code>-- 추출된 텍스트 확인
+SELECT 
+    RELATIVE_PATH,
+    LEFT(EXTRACTED_CONTENT, 200) AS CONTENT_PREVIEW,
+    LENGTH(EXTRACTED_CONTENT) AS CONTENT_LENGTH,
+    PROCESSING_TIMESTAMP
+FROM PDF_RAW_DATA;</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: 추출된 텍스트 확인 결과]</div>
+
+<hr>
+
+<h1>Step 3: 검색용 청크 생성</h1>
+
+<h2>3.1 청크란?</h2>
+
+<p>긴 문서를 통째로 검색하는 것보다, 작은 단위(청크)로 나누어 검색하면:</p>
+
+<ul>
+    <li>검색 정확도 향상</li>
+    <li>관련 부분만 빠르게 검색</li>
+    <li>LLM 토큰 제한 해결</li>
+</ul>
+
+<h2>3.2 청크 저장 테이블 생성</h2>
+
+<pre><code>-- 검색용 청크 테이블
+CREATE OR REPLACE TABLE PDF_CHUNK_DATA (
+    RELATIVE_PATH STRING,
+    FILE_URL STRING,
+    CHUNK STRING,
+    CREATED_TIMESTAMP TIMESTAMP DEFAULT CURRENT_TIMESTAMP()
+);</code></pre>
+
+<h2>3.3 SPLIT_TEXT_MARKDOWN_HEADER로 청크 생성</h2>
+
+<p>Snowflake의 <code>CORTEX.SPLIT_TEXT_MARKDOWN_HEADER</code> 함수를 사용하여 문서를 자동으로 청킹합니다.</p>
+
+<pre><code>-- SPLIT_TEXT_MARKDOWN_HEADER를 사용하여 청크 생성
+INSERT INTO PDF_CHUNK_DATA (RELATIVE_PATH, FILE_URL, CHUNK)
+SELECT
+    p.RELATIVE_PATH,
+    BUILD_SCOPED_FILE_URL(@SI_STAGE, p.RELATIVE_PATH) AS FILE_URL,
+    (
+        p.RELATIVE_PATH || ':\n'
+        || COALESCE('Header 1: ' || c.value['headers']['header_1'] || '\n', '')
+        || COALESCE('Header 2: ' || c.value['headers']['header_2'] || '\n', '')
+        || c.value['chunk']
+    ) AS CHUNK
+FROM
+    PDF_RAW_DATA p,
+    LATERAL FLATTEN(
+        SNOWFLAKE.CORTEX.SPLIT_TEXT_MARKDOWN_HEADER(
+            p.EXTRACTED_CONTENT,
+            OBJECT_CONSTRUCT('#', 'header_1', '##', 'header_2'),
+            2000,  -- 청크 크기: 2000자
+            300    -- 오버랩: 300자
+        )
+    ) c;</code></pre>
+
+<div class="note">
+    <p><strong>💡 핵심 포인트:</strong></p>
+    <ul>
+        <li><code>SPLIT_TEXT_MARKDOWN_HEADER</code>: 마크다운 헤더 기준으로 자동 청킹</li>
+        <li><strong>청크 크기 2000자</strong>: 한 청크당 최대 길이</li>
+        <li><strong>오버랩 300자</strong>: 인접 청크 간 중복 영역 (문맥 유지)</li>
+        <li><strong>헤더 정보 포함</strong>: 검색 정확도 향상</li>
+    </ul>
+</div>
+
+<h2>3.4 청크 결과 확인</h2>
+
+<pre><code>-- 생성된 청크 확인
+SELECT 
+    RELATIVE_PATH,
+    COUNT(*) AS CHUNK_COUNT
+FROM PDF_CHUNK_DATA
+GROUP BY RELATIVE_PATH;
+
+-- 청크 샘플 확인
+SELECT 
+    RELATIVE_PATH,
+    LEFT(CHUNK, 300) AS CHUNK_PREVIEW
+FROM PDF_CHUNK_DATA
+LIMIT 5;</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: 청크 통계 및 샘플]</div>
+
+<hr>
+
+<h1>Step 4: Cortex Search Service 생성</h1>
+
+<h2>4.1 Cortex Search란?</h2>
+
+<p>Cortex Search는 Snowflake의 시맨틱 검색 서비스입니다:</p>
+
+<ul>
+    <li><strong>시맨틱 검색</strong>: 키워드가 아닌 의미 기반 검색</li>
+    <li><strong>하이브리드 검색</strong>: 키워드 + 시맨틱 검색 결합</li>
+    <li><strong>자동 임베딩</strong>: 벡터 변환 자동 처리</li>
+    <li><strong>실시간 동기화</strong>: 테이블 변경 시 자동 반영</li>
+</ul>
+
+<h2>4.2 Search Service 생성 (UI 방식)</h2>
+
+<p><strong>방법 1: Snowsight UI로 생성 (권장)</strong></p>
+
+<ol>
+    <li>Snowsight 좌측 메뉴에서 <strong>AI & ML</strong> → <strong>Cortex Search</strong> 선택</li>
+    <li>우측 상단의 <strong>+ Search Service</strong> 버튼 클릭</li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Cortex Search 메인 화면]</div>
+
+<ol start="3">
+    <li>Search Service 설정:
+        <ul>
+            <li><strong>Service name</strong>: <code>tasty_bytes_docs_search</code></li>
+            <li><strong>Database</strong>: <code>FROSTBYTE_TASTY_BYTES</code></li>
+            <li><strong>Schema</strong>: <code>PUBLIC</code></li>
+            <li><strong>Warehouse</strong>: <code>TASTY_BI_WH</code></li>
+        </ul>
+    </li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Search Service 기본 설정]</div>
+
+<ol start="4">
+    <li><strong>Source Table</strong> 설정:
+        <ul>
+            <li><strong>Table</strong>: <code>PDF_CHUNK_DATA</code></li>
+            <li><strong>Search columns</strong>: <code>CHUNK</code> (텍스트 검색 대상)</li>
+            <li><strong>Additional columns</strong>: <code>RELATIVE_PATH</code>, <code>FILE_URL</code> (결과에 포함할 메타데이터)</li>
+        </ul>
+    </li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Source Table 설정]</div>
+
+<ol start="5">
+    <li><strong>Create</strong> 클릭</li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Search Service 생성 완료]</div>
+
+<p><strong>방법 2: SQL로 생성</strong></p>
+
+<p>UI 대신 SQL로도 생성 가능합니다:</p>
+
+<pre><code>CREATE OR REPLACE CORTEX SEARCH SERVICE tasty_bytes_docs_search
+ON CHUNK
+ATTRIBUTES RELATIVE_PATH, FILE_URL
+WAREHOUSE = TASTY_BI_WH
+TARGET_LAG = '1 minute'
+AS (
+    SELECT 
+        CHUNK,
+        RELATIVE_PATH,
+        FILE_URL
+    FROM PDF_CHUNK_DATA
+);</code></pre>
+
+<h2>4.3 Search Service 상태 확인</h2>
+
+<pre><code>-- Search Service 목록 확인
+SHOW CORTEX SEARCH SERVICES;
+
+-- Search Service 상세 정보
+DESCRIBE CORTEX SEARCH SERVICE tasty_bytes_docs_search;</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: Search Service 상태 확인]</div>
+
+<p>상태가 <code>READY</code>가 되면 사용 가능합니다 (보통 1~2분 소요).</p>
+
+<hr>
+
+<h1>Step 5: Cortex Search 테스트</h1>
+
+<h2>5.1 Search Service 직접 테스트</h2>
+
+<p>Snowsight UI에서 직접 테스트할 수 있습니다:</p>
+
+<ol>
+    <li><strong>AI & ML</strong> → <strong>Cortex Search</strong> 메뉴 이동</li>
+    <li><code>tasty_bytes_docs_search</code> 클릭</li>
+    <li>우측의 <strong>Test</strong> 탭 선택</li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Search Service 테스트 화면]</div>
+
+<ol start="4">
+    <li>검색 쿼리 입력:</li>
+</ol>
+
+<p><strong>테스트 쿼리 1:</strong></p>
+<pre><code>신규 가맹점 오픈 절차</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: 검색 결과 1]</div>
+
+<p><strong>테스트 쿼리 2:</strong></p>
+<pre><code>알레르기 대응 가이드라인</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: 검색 결과 2]</div>
+
+<h2>5.2 SQL로 검색 테스트</h2>
+
+<pre><code>-- 시맨틱 검색 테스트
+SELECT 
+    result.*
+FROM 
+    TABLE(
+        FROSTBYTE_TASTY_BYTES.PUBLIC.tasty_bytes_docs_search(
+            'search',
+            '{"query": "신규 가맹점 오픈 절차", "limit": 5}'
+        )
+    ) result;</code></pre>
+
+<p><strong>결과 구조:</strong></p>
+<ul>
+    <li><code>chunk</code>: 검색된 텍스트 청크</li>
+    <li><code>relative_path</code>: 원본 파일 경로</li>
+    <li><code>file_url</code>: 파일 다운로드 URL</li>
+    <li><code>score</code>: 검색 관련도 점수 (0~1)</li>
+</ul>
+
+<hr>
+
+<h1>Step 6: Intelligence Agent에 Cortex Search 연결</h1>
+
+<h2>6.1 1편의 Agent에 Search 추가</h2>
+
+<p>1편에서 생성한 <code>tasty_bytes_agent</code>에 Cortex Search를 추가합니다.</p>
+
+<ol>
+    <li><strong>AI & ML</strong> → <strong>Agents</strong> 메뉴 이동</li>
+    <li><code>tasty_bytes_agent</code> 클릭</li>
+    <li>우측 상단의 <strong>Edit</strong> 버튼 클릭</li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Agent 편집 화면]</div>
+
+<ol start="4">
+    <li><strong>Tools</strong> 탭 선택</li>
+    <li><strong>Cortex Search</strong> 섹션의 <strong>+ Add</strong> 버튼 클릭</li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Cortex Search 추가 화면]</div>
+
+<ol start="6">
+    <li>Search Service 설정:</li>
+</ol>
+
+<ul>
+    <li><strong>Search service</strong>: <code>tasty_bytes_docs_search</code></li>
+    <li><strong>Description</strong>:</li>
+</ul>
+
+<pre><code>이 도구는 Tasty Bytes의 운영 매뉴얼, 정책 문서, 가이드라인 등의 PDF 문서를 검색합니다.
+
+다음과 같은 질문에 사용하세요:
+- 운영 절차 및 프로세스 관련 질문
+- 정책 및 가이드라인 조회
+- 메뉴 정보 및 레시피
+- 안전 및 규정 준수 사항
+- 교육 자료 및 매뉴얼
+
+예시:
+- "신규 가맹점 오픈 절차는?"
+- "알레르기 대응 가이드라인을 알려주세요"
+- "메뉴 원가 계산 방법은?"</code></pre>
+
+<ol start="7">
+    <li><strong>Add</strong> 클릭</li>
+    <li>우측 상단의 <strong>Save</strong> 클릭</li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Search 추가 완료]</div>
+
+<h2>6.2 Agent 설명 업데이트 (선택사항)</h2>
+
+<p>Agent의 전체 설명을 업데이트하여 새로운 기능을 반영합니다:</p>
+
+<p><strong>Configuration</strong> 탭에서 <strong>Description</strong> 수정:</p>
+
+<pre><code>테이스티 바이츠 전용 AI 어시스턴트입니다.
+
+다음 두 가지 방식으로 질문에 답변합니다:
+
+1. 데이터 분석 (Cortex Analyst):
+   - 주문, 매출, 고객 세그먼트 등 구조화된 데이터 분석
+   - HVC, RFM-G 등 비즈니스 약어 이해
+   - SQL 자동 생성 및 시각화
+
+2. 문서 검색 (Cortex Search):
+   - 운영 매뉴얼, 정책, 가이드라인 등 PDF 문서 검색
+   - 절차, 규정, 레시피 등 비정형 정보 제공
+   - 시맨틱 검색으로 관련 문서 자동 검색
+
+질문에 따라 적절한 도구를 자동으로 선택하여 답변합니다.</code></pre>
+
+<p><strong>Save</strong> 클릭</p>
+
+<hr>
+
+<h1>Step 7: 통합 Agent 테스트</h1>
+
+<h2>7.1 하이브리드 질문 테스트</h2>
+
+<p>이제 Agent는 데이터 분석과 문서 검색을 모두 수행할 수 있습니다.</p>
+
+<p><strong>AI & ML</strong> → <strong>Snowflake Intelligence</strong> 메뉴 이동</p>
+
+<p><code>테이스티 바이츠 전용 에이전트</code> 선택</p>
+
+<div class="screenshot-placeholder">[스크린샷: Intelligence 챗봇 화면]</div>
+
+<h2>테스트 1: 데이터 분석 질문 (Cortex Analyst 사용)</h2>
+
+<p><strong>질문:</strong></p>
+<pre><code>2022년 HVC 고객의 월별 매출 추이를 보여줘</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: Analyst 응답 결과]</div>
+
+<p>✅ Agent가 Cortex Analyst 도구를 자동 선택하여 SQL 생성 및 시각화 제공</p>
+
+<h2>테스트 2: 문서 검색 질문 (Cortex Search 사용)</h2>
+
+<p><strong>질문:</strong></p>
+<pre><code>신규 가맹점 오픈 절차를 단계별로 알려줘</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: Search 응답 결과]</div>
+
+<p>✅ Agent가 Cortex Search 도구를 자동 선택하여 관련 문서 검색 및 요약 제공</p>
+
+<h2>테스트 3: 복합 질문 (두 도구 모두 사용)</h2>
+
+<p><strong>질문:</strong></p>
+<pre><code>HVC 고객이 가장 많이 주문하는 메뉴 TOP 3를 알려주고, 해당 메뉴의 레시피 정보도 찾아줘</code></pre>
+
+<div class="screenshot-placeholder">[스크린샷: 복합 응답 결과]</div>
+
+<p>✅ Agent가 다음과 같이 동작:</p>
+<ol>
+    <li>Cortex Analyst로 HVC 고객의 주문 데이터 분석</li>
+    <li>Cortex Search로 해당 메뉴의 레시피 문서 검색</li>
+    <li>두 결과를 통합하여 답변 생성</li>
+</ol>
+
+<div class="screenshot-placeholder">[스크린샷: Agent의 사고 과정 (Thinking)]</div>
+
+<p>사고 과정을 확인하면 Agent가 어떤 도구를 언제 사용했는지 볼 수 있습니다.</p>
+
+<hr>
+
+<h1>Step 8: 추가 활용 방법</h1>
+
+<h2>8.1 Python에서 Search Service 호출</h2>
+
+<pre><code>import snowflake.connector
+import json
+
+# Snowflake 연결
+conn = snowflake.connector.connect(
+    user='YOUR_USER',
+    password='YOUR_PASSWORD',
+    account='YOUR_ACCOUNT',
+    warehouse='TASTY_BI_WH',
+    database='FROSTBYTE_TASTY_BYTES',
+    schema='PUBLIC'
+)
+
+cursor = conn.cursor()
+
+# 검색 쿼리
+query = "알레르기 대응 가이드라인"
+
+# Cortex Search 호출
+sql = f"""
+SELECT result.*
+FROM TABLE(
+    FROSTBYTE_TASTY_BYTES.PUBLIC.tasty_bytes_docs_search(
+        'search',
+        '{{"query": "{query}", "limit": 3}}'
+    )
+) result
+ORDER BY score DESC;
+"""
+
+cursor.execute(sql)
+results = cursor.fetchall()
+
+# 결과 출력
+for row in results:
+    print(f"Score: {row[3]}")
+    print(f"File: {row[1]}")
+    print(f"Content: {row[0][:200]}...")
+    print("-" * 80)
+
+cursor.close()
+conn.close()</code></pre>
+
+<h2>8.2 REST API로 Search Service 호출</h2>
+
+<p>Snowflake의 REST API를 사용하여 외부 애플리케이션에서 검색 가능:</p>
+
+<pre><code>curl -X POST "https://&lt;ACCOUNT&gt;.snowflakecomputing.com/api/v2/statements" \
+  -H "Authorization: Bearer &lt;TOKEN&gt;" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "statement": "SELECT * FROM TABLE(FROSTBYTE_TASTY_BYTES.PUBLIC.tasty_bytes_docs_search('\''search'\'', '\''{\"query\": \"알레르기 대응\", \"limit\": 3}'\''))",
+    "timeout": 60,
+    "database": "FROSTBYTE_TASTY_BYTES",
+    "schema": "PUBLIC",
+    "warehouse": "TASTY_BI_WH"
+  }'</code></pre>
+
+<h2>8.3 검색 정확도 개선 팁</h2>
+
+<p><strong>1. 청크 크기 조정</strong></p>
+
+<pre><code>-- 청크 크기를 1500자, 오버랩 200자로 변경
+TRUNCATE TABLE PDF_CHUNK_DATA;
+
+INSERT INTO PDF_CHUNK_DATA (RELATIVE_PATH, FILE_URL, CHUNK)
+SELECT
+    p.RELATIVE_PATH,
+    BUILD_SCOPED_FILE_URL(@SI_STAGE, p.RELATIVE_PATH) AS FILE_URL,
+    (
+        p.RELATIVE_PATH || ':\n'
+        || COALESCE('Header 1: ' || c.value['headers']['header_1'] || '\n', '')
+        || COALESCE('Header 2: ' || c.value['headers']['header_2'] || '\n', '')
+        || c.value['chunk']
+    ) AS CHUNK
+FROM
+    PDF_RAW_DATA p,
+    LATERAL FLATTEN(
+        SNOWFLAKE.CORTEX.SPLIT_TEXT_MARKDOWN_HEADER(
+            p.EXTRACTED_CONTENT,
+            OBJECT_CONSTRUCT('#', 'header_1', '##', 'header_2'),
+            1500,  -- 청크 크기 조정
+            200    -- 오버랩 조정
+        )
+    ) c;
+
+-- Search Service 재생성
+CREATE OR REPLACE CORTEX SEARCH SERVICE tasty_bytes_docs_search
+ON CHUNK
+ATTRIBUTES RELATIVE_PATH, FILE_URL
+WAREHOUSE = TASTY_BI_WH
+TARGET_LAG = '1 minute'
+AS (
+    SELECT CHUNK, RELATIVE_PATH, FILE_URL
+    FROM PDF_CHUNK_DATA
+);</code></pre>
+
+<p><strong>2. 메타데이터 활용</strong></p>
+
+<pre><code>-- 문서 카테고리 추가
+ALTER TABLE PDF_CHUNK_DATA ADD COLUMN CATEGORY STRING;
+
+UPDATE PDF_CHUNK_DATA
+SET CATEGORY = CASE
+    WHEN RELATIVE_PATH LIKE '%policy%' THEN 'Policy'
+    WHEN RELATIVE_PATH LIKE '%manual%' THEN 'Manual'
+    WHEN RELATIVE_PATH LIKE '%recipe%' THEN 'Recipe'
+    ELSE 'General'
+END;
+
+-- 카테고리 필터링 검색
+SELECT result.*
+FROM TABLE(
+    FROSTBYTE_TASTY_BYTES.PUBLIC.tasty_bytes_docs_search(
+        'search',
+        '{"query": "알레르기 대응", "filter": {"@eq": {"CATEGORY": "Policy"}}, "limit": 5}'
+    )
+) result;</code></pre>
+
+<hr>
+
+<h1>💡 핵심 포인트 정리</h1>
+
+<h2>Cortex Search의 장점</h2>
+
+<ul>
+    <li>✅ <strong>자동 임베딩</strong>: 벡터 DB 구축 불필요</li>
+    <li>✅ <strong>실시간 동기화</strong>: 테이블 업데이트 시 자동 반영</li>
+    <li>✅ <strong>하이브리드 검색</strong>: 키워드 + 시맨틱 검색 결합</li>
+    <li>✅ <strong>간편한 통합</strong>: SQL/Python/REST API 지원</li>
+    <li>✅ <strong>확장성</strong>: Snowflake 인프라 활용</li>
+</ul>
+
+<h2>Document AI의 장점</h2>
+
+<ul>
+    <li>✅ <strong>자동 파싱</strong>: PDF/DOCX/PPTX 자동 텍스트 추출</li>
+    <li>✅ <strong>레이아웃 유지</strong>: 문서 구조 보존</li>
+    <li>✅ <strong>스마트 청킹</strong>: 헤더 기반 자동 분할</li>
+    <li>✅ <strong>오버랩 지원</strong>: 문맥 유지로 검색 정확도 향상</li>
+</ul>
+
+<h2>Intelligence Agent 통합 효과</h2>
+
+<p><strong>Before (도구 분리):</strong></p>
+<ul>
+    <li>데이터 분석 → Cortex Analyst 접속</li>
+    <li>문서 검색 → Cortex Search 접속</li>
+    <li>사용자가 직접 도구 선택</li>
+</ul>
+
+<p><strong>After (Agent 통합):</strong></p>
+<ul>
+    <li>하나의 인터페이스에서 모든 질문 처리 ✅</li>
+    <li>Agent가 자동으로 적절한 도구 선택 ✅</li>
+    <li>복합 질문 시 여러 도구 자동 조합 ✅</li>
+    <li>일관된 대화 경험 제공 ✅</li>
+</ul>
+
+<hr>
+
+<h1>마무리</h1>
+
+<h2>🎉 이번 글에서 구축한 것</h2>
+
+<ul>
+    <li>✅ PDF 문서 Stage 업로드</li>
+    <li>✅ Document AI로 파싱 및 청킹</li>
+    <li>✅ Cortex Search Service 생성</li>
+    <li>✅ Intelligence Agent에 Search 연결</li>
+    <li>✅ 데이터 분석 + 문서 검색 하이브리드 AI 어시스턴트 완성</li>
+</ul>
+
+<h2>🔑 1편 + 2편 통합 성과</h2>
+
+<table>
+    <thead>
+        <tr>
+            <th>기능</th>
+            <th>1편</th>
+            <th>2편</th>
+            <th>통합 효과</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>데이터 분석</td>
+            <td>Cortex Analyst</td>
+            <td>-</td>
+            <td>구조화 데이터 질의응답</td>
+        </tr>
+        <tr>
+            <td>문서 검색</td>
+            <td>-</td>
+            <td>Cortex Search</td>
+            <td>비구조화 데이터 검색</td>
+        </tr>
+        <tr>
+            <td>통합 인터페이스</td>
+            <td>-</td>
+            <td>-</td>
+            <td>하나의 Agent로 모든 질문 처리</td>
+        </tr>
+    </tbody>
+</table>
+
+<h2>🚀 시리즈 전체 아키텍처</h2>
+
+<pre><code>사용자 질문
+    ↓
+Intelligence Agent (자동 라우팅)
+    ↓
+    ├─→ Cortex Analyst (구조화 데이터)
+    │   └─→ Semantic View + Custom Instructions
+    │       └─→ SQL 생성 + 시각화
+    │
+    └─→ Cortex Search (비구조화 데이터)
+        └─→ PDF 청크 검색
+            └─→ 시맨틱 검색 + 문서 출처</code></pre>
+
+<h2>💼 실무 적용 시나리오</h2>
+
+<p><strong>마케팅팀:</strong></p>
+<ul>
+    <li>"지난달 HVC 고객의 이탈률은?" → Analyst</li>
+    <li>"고객 유지 캠페인 가이드라인 찾아줘" → Search</li>
+</ul>
+
+<p><strong>운영팀:</strong></p>
+<ul>
+    <li>"서울 지역 푸드트럭 TOP 5는?" → Analyst</li>
+    <li>"푸드트럭 유지보수 절차 알려줘" → Search</li>
+</ul>
+
+<p><strong>경영진:</strong></p>
+<ul>
+    <li>"분기별 매출 성장률 분석해줘" → Analyst</li>
+    <li>"사업 확장 전략 문서 요약해줘" → Search</li>
+</ul>
+
+<p><strong>HR팀:</strong></p>
+<ul>
+    <li>"부서별 직원 수 현황은?" → Analyst</li>
+    <li>"신입 교육 프로그램 찾아줘" → Search</li>
+</ul>
+
+<h2>🎓 다음 단계 학습 가이드</h2>
+
+<p><strong>3편 예고: Custom Tools & API 연동</strong></p>
+<ul>
+    <li>Stored Procedure를 Custom Tool로 등록</li>
+    <li>외부 API 연동 (날씨, 결제, 배송 등)</li>
+    <li>복잡한 비즈니스 로직 자동화</li>
+</ul>
+
+<p><strong>Happy Learning with Snowflake Intelligence! 🎓❄️</strong></p>
+
+<hr>
+
+<p><strong>시리즈 목차:</strong></p>
+<ul>
+    <li>1편: Cortex Analyst + Intelligence Agent 연동</li>
+    <li><strong>2편: Cortex Search + Document AI 구축 (현재 글)</strong></li>
+    <li>3편: Custom Tools & API 연동 (예정)</li>
+</ul>
+
+</body>
+</html>
+
+
+
+

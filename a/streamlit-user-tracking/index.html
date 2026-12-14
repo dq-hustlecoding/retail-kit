@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Streamlit in Snowflake: 사용자 접속 추적 완벽 가이드</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+            line-height: 1.8;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            color: #292929;
+            background: #fff;
+        }
+        h1 {
+            font-size: 2.5em;
+            font-weight: 700;
+            margin-bottom: 0.5em;
+            line-height: 1.2;
+        }
+        h2 {
+            font-size: 1.8em;
+            font-weight: 600;
+            margin-top: 2em;
+            margin-bottom: 0.8em;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 0.3em;
+        }
+        h3 {
+            font-size: 1.3em;
+            font-weight: 600;
+            margin-top: 1.5em;
+        }
+        p {
+            margin: 1.2em 0;
+        }
+        pre {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        code {
+            font-family: 'SF Mono', 'Fira Code', Consolas, monospace;
+        }
+        .inline-code {
+            background: #f0f0f0;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        .highlight {
+            background: linear-gradient(120deg, #fff3cd 0%, #fff3cd 100%);
+            padding: 15px 20px;
+            border-radius: 8px;
+            border-left: 4px solid #ffc107;
+            margin: 1.5em 0;
+        }
+        .info-box {
+            background: #e7f3ff;
+            padding: 15px 20px;
+            border-radius: 8px;
+            border-left: 4px solid #0066cc;
+            margin: 1.5em 0;
+        }
+        .success-box {
+            background: #d4edda;
+            padding: 15px 20px;
+            border-radius: 8px;
+            border-left: 4px solid #28a745;
+            margin: 1.5em 0;
+        }
+        .warning-box {
+            background: #fff3cd;
+            padding: 15px 20px;
+            border-radius: 8px;
+            border-left: 4px solid #ffc107;
+            margin: 1.5em 0;
+        }
+        img {
+            max-width: 100%;
+            border-radius: 8px;
+            margin: 1.5em 0;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .caption {
+            text-align: center;
+            color: #666;
+            font-size: 0.9em;
+            margin-top: -1em;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1.5em 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #f8f9fa;
+            font-weight: 600;
+        }
+        .author-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin: 1em 0 2em;
+            padding-bottom: 1em;
+            border-bottom: 1px solid #eee;
+        }
+        .tag {
+            display: inline-block;
+            background: #f0f0f0;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            margin-right: 8px;
+            color: #555;
+        }
+        .step-number {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            background: #0066cc;
+            color: white;
+            border-radius: 50%;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .toc {
+            background: #f8f9fa;
+            padding: 20px 30px;
+            border-radius: 8px;
+            margin: 2em 0;
+        }
+        .toc ul {
+            margin: 0;
+            padding-left: 20px;
+        }
+        .toc li {
+            margin: 8px 0;
+        }
+        .toc a {
+            color: #0066cc;
+            text-decoration: none;
+        }
+        .comment-sql {
+            color: #6a9955;
+        }
+        .keyword-sql {
+            color: #569cd6;
+        }
+        .string-sql {
+            color: #ce9178;
+        }
+        .keyword-py {
+            color: #c586c0;
+        }
+        .function-py {
+            color: #dcdcaa;
+        }
+        .string-py {
+            color: #ce9178;
+        }
+    </style>
+<meta name="robots" content="noindex, nofollow">
+</head>
+<body>
+
+<h1>Streamlit in Snowflake: 실제 사용자 접속 추적 완벽 가이드</h1>
+
+<div class="author-info">
+    <span>Gyumin Choi</span>
+    <span style="color: #999">|</span>
+    <span style="color: #999">10 min read</span>
+</div>
+
+<div>
+    <span class="tag">Snowflake</span>
+    <span class="tag">Streamlit</span>
+    <span class="tag">Analytics</span>
+    <span class="tag">User Tracking</span>
+</div>
+
+<p style="font-size: 1.2em; color: #555;">
+Streamlit in Snowflake로 만든 대시보드, 과연 누가 얼마나 쓰고 있을까요? 이 글에서는 <strong>실제 접속 사용자를 정확히 추적</strong>하는 방법을 실습 형태로 알아봅니다.
+</p>
+
+<div class="toc">
+    <strong>목차</strong>
+    <ul>
+        <li><a href="#problem">문제 상황: Owner 정보만 찍히는 이유</a></li>
+        <li><a href="#solution">해결책: READ SESSION 권한</a></li>
+        <li><a href="#step1">Step 1: 로깅 테이블 생성</a></li>
+        <li><a href="#step2">Step 2: Streamlit 앱 코드 작성</a></li>
+        <li><a href="#step3">Step 3: 배포 및 권한 설정</a></li>
+        <li><a href="#result">결과 확인</a></li>
+        <li><a href="#tips">실무 팁</a></li>
+    </ul>
+</div>
+
+<h2 id="problem">문제 상황: 왜 Owner 정보만 찍힐까?</h2>
+
+<p>
+Streamlit in Snowflake(SiS)를 배포하고 나면 당연히 궁금해집니다. "이 대시보드, 실제로 누가 쓰고 있지?" 하지만 아무 설정 없이 <code class="inline-code">CURRENT_USER()</code>를 호출하면...
+</p>
+
+<div class="warning-box">
+    <strong>⚠️ 기본 동작</strong><br>
+    Streamlit in Snowflake는 <strong>Owner's Rights</strong>로 실행됩니다.<br>
+    → <code>CURRENT_USER()</code>, <code>CURRENT_ROLE()</code> 모두 앱 소유자(Owner) 정보가 반환됨
+</div>
+
+<p>
+즉, JOHN, MARY, DAVID 세 명이 접속해도 로그에는 전부 "ADMIN" 또는 앱을 만든 사람의 정보만 찍히게 됩니다. 이러면 사용자별 분석이 불가능하죠.
+</p>
+
+<h2 id="solution">해결책: READ SESSION 권한</h2>
+
+<p>
+다행히 Snowflake는 이를 위한 권한을 제공합니다. 앱 Owner 롤에 <code class="inline-code">READ SESSION</code> 권한을 부여하면, 해당 앱 내에서 <code class="inline-code">CURRENT_USER()</code>가 <strong>실제 접속자</strong>를 반환합니다.
+</p>
+
+<pre><code><span class="comment-sql">-- ACCOUNTADMIN으로 실행</span>
+<span class="keyword-sql">GRANT READ SESSION ON ACCOUNT TO ROLE</span> <span class="string-sql">&lt;STREAMLIT_OWNER_ROLE&gt;</span>;
+
+<span class="comment-sql">-- 예: ACCOUNTADMIN이 Owner라면</span>
+<span class="keyword-sql">GRANT READ SESSION ON ACCOUNT TO ROLE</span> ACCOUNTADMIN;</code></pre>
+
+<div class="info-box">
+    <strong>💡 핵심 포인트</strong><br>
+    • <code>CURRENT_USER()</code> → 실제 접속자 반환 ✅<br>
+    • <code>CURRENT_ROLE()</code> → 여전히 Owner 롤 반환 (변경 불가)
+</div>
+
+<h2 id="step1">Step 1: 로깅 테이블 생성</h2>
+
+<p>
+먼저 사용자 활동을 기록할 테이블을 만듭니다.
+</p>
+
+<pre><code><span class="comment-sql">-- 데이터베이스 및 스키마 생성</span>
+<span class="keyword-sql">CREATE DATABASE IF NOT EXISTS</span> STREAMLIT_USER_TRACKING_DEMO;
+<span class="keyword-sql">CREATE SCHEMA IF NOT EXISTS</span> STREAMLIT_USER_TRACKING_DEMO.APP;
+
+<span class="comment-sql">-- 접속 로그 테이블</span>
+<span class="keyword-sql">CREATE OR REPLACE TABLE</span> STREAMLIT_USER_TRACKING_DEMO.APP.STREAMLIT_ACCESS_LOG (
+    LOG_ID <span class="keyword-sql">NUMBER AUTOINCREMENT</span>,
+    EVENT_TIME <span class="keyword-sql">TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP</span>(),
+    APP_NAME <span class="keyword-sql">VARCHAR</span>(100),
+    USER_NAME <span class="keyword-sql">VARCHAR</span>(100),      <span class="comment-sql">-- 실제 접속자</span>
+    USER_ROLE <span class="keyword-sql">VARCHAR</span>(100),      <span class="comment-sql">-- Owner 롤</span>
+    ACTION <span class="keyword-sql">VARCHAR</span>(50),          <span class="comment-sql">-- page_view, filter_change 등</span>
+    PAGE_NAME <span class="keyword-sql">VARCHAR</span>(100),
+    SESSION_ID <span class="keyword-sql">VARCHAR</span>(100),
+    ADDITIONAL_INFO <span class="keyword-sql">VARIANT</span>     <span class="comment-sql">-- 추가 컨텍스트 (JSON)</span>
+);</code></pre>
+
+<p>
+대시보드용 샘플 데이터도 추가합니다:
+</p>
+
+<pre><code><span class="comment-sql">-- 샘플 매출 데이터</span>
+<span class="keyword-sql">CREATE OR REPLACE TABLE</span> STREAMLIT_USER_TRACKING_DEMO.APP.SALES_DATA (
+    SALE_DATE <span class="keyword-sql">DATE</span>,
+    REGION <span class="keyword-sql">VARCHAR</span>(50),
+    PRODUCT_CATEGORY <span class="keyword-sql">VARCHAR</span>(50),
+    SALES_AMOUNT <span class="keyword-sql">NUMBER</span>(12,2),
+    UNITS_SOLD <span class="keyword-sql">INT</span>
+);
+
+<span class="comment-sql">-- 더미 데이터 생성</span>
+<span class="keyword-sql">INSERT INTO</span> STREAMLIT_USER_TRACKING_DEMO.APP.SALES_DATA
+<span class="keyword-sql">SELECT</span> 
+    DATEADD(DAY, -MOD(SEQ4(), 90), CURRENT_DATE()),
+    <span class="keyword-sql">CASE</span> MOD(SEQ4(), 4) 
+        <span class="keyword-sql">WHEN</span> 0 <span class="keyword-sql">THEN</span> <span class="string-sql">'North America'</span> 
+        <span class="keyword-sql">WHEN</span> 1 <span class="keyword-sql">THEN</span> <span class="string-sql">'Europe'</span>
+        <span class="keyword-sql">WHEN</span> 2 <span class="keyword-sql">THEN</span> <span class="string-sql">'Asia Pacific'</span> 
+        <span class="keyword-sql">ELSE</span> <span class="string-sql">'Latin America'</span> 
+    <span class="keyword-sql">END</span>,
+    <span class="keyword-sql">CASE</span> MOD(SEQ4(), 5) 
+        <span class="keyword-sql">WHEN</span> 0 <span class="keyword-sql">THEN</span> <span class="string-sql">'Electronics'</span> 
+        <span class="keyword-sql">WHEN</span> 1 <span class="keyword-sql">THEN</span> <span class="string-sql">'Clothing'</span>
+        <span class="keyword-sql">WHEN</span> 2 <span class="keyword-sql">THEN</span> <span class="string-sql">'Food'</span> 
+        <span class="keyword-sql">WHEN</span> 3 <span class="keyword-sql">THEN</span> <span class="string-sql">'Home'</span> 
+        <span class="keyword-sql">ELSE</span> <span class="string-sql">'Sports'</span> 
+    <span class="keyword-sql">END</span>,
+    ROUND(100 + UNIFORM(0, 900, RANDOM()), 2),
+    1 + MOD(HASH(SEQ4()), 20)
+<span class="keyword-sql">FROM TABLE</span>(GENERATOR(ROWCOUNT => 5000));</code></pre>
+
+<h2 id="step2">Step 2: Streamlit 앱 코드 작성</h2>
+
+<p>
+핵심은 <strong>사용자 추적 함수</strong>와 <strong>로깅 함수</strong>입니다.
+</p>
+
+<h3>2.1 사용자 정보 가져오기</h3>
+
+<pre><code><span class="keyword-py">import</span> streamlit <span class="keyword-py">as</span> st
+<span class="keyword-py">from</span> snowflake.snowpark.context <span class="keyword-py">import</span> get_active_session
+<span class="keyword-py">import</span> json
+<span class="keyword-py">from</span> datetime <span class="keyword-py">import</span> datetime
+
+session = <span class="function-py">get_active_session</span>()
+
+<span class="keyword-py">def</span> <span class="function-py">get_current_user</span>():
+    <span class="string-py">"""READ SESSION 권한이 있으면 실제 접속자 반환"""</span>
+    <span class="keyword-py">try</span>:
+        result = session.<span class="function-py">sql</span>(<span class="string-py">"SELECT CURRENT_USER()"</span>).<span class="function-py">collect</span>()
+        <span class="keyword-py">return</span> result[0][0]
+    <span class="keyword-py">except</span>:
+        <span class="keyword-py">return</span> <span class="string-py">"UNKNOWN"</span>
+
+<span class="keyword-py">def</span> <span class="function-py">get_current_role</span>():
+    <span class="string-py">"""Owner 롤 반환 (Owner's Rights 특성)"""</span>
+    <span class="keyword-py">try</span>:
+        result = session.<span class="function-py">sql</span>(<span class="string-py">"SELECT CURRENT_ROLE()"</span>).<span class="function-py">collect</span>()
+        <span class="keyword-py">return</span> result[0][0]
+    <span class="keyword-py">except</span>:
+        <span class="keyword-py">return</span> <span class="string-py">"UNKNOWN"</span></code></pre>
+
+<h3>2.2 로깅 함수</h3>
+
+<pre><code><span class="keyword-py">def</span> <span class="function-py">log_user_action</span>(app_name: str, action: str, page_name: str, 
+                     additional_info: dict = <span class="keyword-py">None</span>):
+    <span class="string-py">"""사용자 행동을 로그 테이블에 기록"""</span>
+    user_name = <span class="function-py">get_current_user</span>()
+    user_role = <span class="function-py">get_current_role</span>()
+    session_id = st.session_state.<span class="function-py">get</span>(<span class="string-py">'session_id'</span>, <span class="string-py">'NO_SESSION'</span>)
+    
+    info_json = json.<span class="function-py">dumps</span>(additional_info) <span class="keyword-py">if</span> additional_info <span class="keyword-py">else</span> <span class="string-py">'NULL'</span>
+    
+    sql = <span class="string-py">f"""
+    INSERT INTO STREAMLIT_USER_TRACKING_DEMO.APP.STREAMLIT_ACCESS_LOG 
+        (APP_NAME, USER_NAME, USER_ROLE, ACTION, PAGE_NAME, 
+         SESSION_ID, ADDITIONAL_INFO)
+    VALUES (
+        '{app_name}', '{user_name}', '{user_role}', 
+        '{action}', '{page_name}', '{session_id}',
+        PARSE_JSON('{info_json}')
+    )
+    """</span>
+    <span class="keyword-py">try</span>:
+        session.<span class="function-py">sql</span>(sql).<span class="function-py">collect</span>()
+    <span class="keyword-py">except</span> Exception <span class="keyword-py">as</span> e:
+        <span class="keyword-py">pass</span>  <span class="comment-sql"># 로깅 실패해도 앱 동작에 영향 없도록</span></code></pre>
+
+<h3>2.3 세션 초기화</h3>
+
+<pre><code><span class="comment-sql"># 새 세션 시작 시 세션 ID 생성 및 로깅</span>
+<span class="keyword-py">if</span> <span class="string-py">'session_id'</span> <span class="keyword-py">not in</span> st.session_state:
+    st.session_state.session_id = <span class="string-py">f"SESSION_{datetime.now().strftime('%Y%m%d%H%M%S')}_{id(st.session_state)}"</span>
+    <span class="function-py">log_user_action</span>(<span class="string-py">"SALES_DASHBOARD"</span>, <span class="string-py">"session_start"</span>, <span class="string-py">"App"</span>)
+
+<span class="keyword-py">if</span> <span class="string-py">'logged_user'</span> <span class="keyword-py">not in</span> st.session_state:
+    st.session_state.logged_user = <span class="function-py">get_current_user</span>()</code></pre>
+
+<h3>2.4 대시보드 탭 (Tab 1)</h3>
+
+<pre><code>tab1, tab2 = st.<span class="function-py">tabs</span>([<span class="string-py">"📈 Dashboard"</span>, <span class="string-py">"👥 User Analytics"</span>])
+
+<span class="keyword-py">with</span> tab1:
+    <span class="function-py">log_user_action</span>(<span class="string-py">"SALES_DASHBOARD"</span>, <span class="string-py">"page_view"</span>, <span class="string-py">"Dashboard"</span>)
+    
+    st.<span class="function-py">header</span>(<span class="string-py">"Sales Overview"</span>)
+    
+    <span class="comment-sql"># 필터</span>
+    selected_region = st.<span class="function-py">multiselect</span>(
+        <span class="string-py">"Region"</span>,
+        [<span class="string-py">"North America"</span>, <span class="string-py">"Europe"</span>, <span class="string-py">"Asia Pacific"</span>, <span class="string-py">"Latin America"</span>],
+        default=[<span class="string-py">"North America"</span>]
+    )
+    
+    <span class="comment-sql"># 필터 변경 시 로깅</span>
+    <span class="function-py">log_user_action</span>(<span class="string-py">"SALES_DASHBOARD"</span>, <span class="string-py">"filter_change"</span>, <span class="string-py">"Dashboard"</span>, 
+                   {<span class="string-py">"regions"</span>: selected_region})
+    
+    <span class="comment-sql"># 데이터 조회 및 시각화...</span></code></pre>
+
+<h3>2.5 사용자 분석 탭 (Tab 2)</h3>
+
+<pre><code><span class="keyword-py">with</span> tab2:
+    <span class="function-py">log_user_action</span>(<span class="string-py">"SALES_DASHBOARD"</span>, <span class="string-py">"page_view"</span>, <span class="string-py">"User Analytics"</span>)
+    
+    st.<span class="function-py">header</span>(<span class="string-py">"User Activity Analytics"</span>)
+    
+    <span class="comment-sql"># 로그 데이터 조회</span>
+    log_query = <span class="string-py">"""
+    SELECT USER_NAME, ACTION, PAGE_NAME, EVENT_TIME, SESSION_ID
+    FROM STREAMLIT_USER_TRACKING_DEMO.APP.STREAMLIT_ACCESS_LOG
+    WHERE EVENT_TIME >= DATEADD(DAY, -7, CURRENT_TIMESTAMP())
+    ORDER BY EVENT_TIME DESC
+    """</span>
+    log_df = session.<span class="function-py">sql</span>(log_query).<span class="function-py">to_pandas</span>()
+    
+    <span class="comment-sql"># 메트릭 표시</span>
+    col1, col2, col3 = st.<span class="function-py">columns</span>(3)
+    <span class="keyword-py">with</span> col1:
+        st.<span class="function-py">metric</span>(<span class="string-py">"Unique Users"</span>, log_df[<span class="string-py">'USER_NAME'</span>].<span class="function-py">nunique</span>())
+    <span class="keyword-py">with</span> col2:
+        st.<span class="function-py">metric</span>(<span class="string-py">"Total Sessions"</span>, log_df[<span class="string-py">'SESSION_ID'</span>].<span class="function-py">nunique</span>())
+    <span class="keyword-py">with</span> col3:
+        st.<span class="function-py">metric</span>(<span class="string-py">"Total Actions"</span>, <span class="function-py">len</span>(log_df))
+    
+    <span class="comment-sql"># 사용자별 활동 요약</span>
+    user_summary = log_df.<span class="function-py">groupby</span>(<span class="string-py">'USER_NAME'</span>).<span class="function-py">agg</span>({
+        <span class="string-py">'SESSION_ID'</span>: <span class="string-py">'nunique'</span>,
+        <span class="string-py">'ACTION'</span>: <span class="string-py">'count'</span>
+    }).<span class="function-py">reset_index</span>()
+    st.<span class="function-py">dataframe</span>(user_summary)</code></pre>
+
+<h2 id="step3">Step 3: 배포 및 권한 설정</h2>
+
+<h3>3.1 Streamlit 앱 배포</h3>
+
+<pre><code><span class="comment-sql">-- 스테이지 생성</span>
+<span class="keyword-sql">CREATE STAGE IF NOT EXISTS</span> STREAMLIT_USER_TRACKING_DEMO.APP.STREAMLIT_STAGE;
+
+<span class="comment-sql">-- 파일 업로드 (Snowsight UI 또는 PUT 명령어 사용)</span>
+<span class="keyword-sql">PUT</span> <span class="string-sql">'file:///path/to/streamlit_app.py'</span> 
+    @STREAMLIT_USER_TRACKING_DEMO.APP.STREAMLIT_STAGE 
+    AUTO_COMPRESS=FALSE OVERWRITE=TRUE;
+
+<span class="comment-sql">-- Streamlit 앱 생성</span>
+<span class="keyword-sql">CREATE OR REPLACE STREAMLIT</span> STREAMLIT_USER_TRACKING_DEMO.APP.USER_TRACKING_DASHBOARD
+    ROOT_LOCATION = <span class="string-sql">'@STREAMLIT_USER_TRACKING_DEMO.APP.STREAMLIT_STAGE'</span>
+    MAIN_FILE = <span class="string-sql">'streamlit_app.py'</span>
+    QUERY_WAREHOUSE = <span class="string-sql">COMPUTE_WH</span>
+    TITLE = <span class="string-sql">'Sales Dashboard with User Tracking'</span>;</code></pre>
+
+<h3>3.2 READ SESSION 권한 부여 (핵심!)</h3>
+
+<div class="success-box">
+    <strong>✅ 반드시 실행해야 실제 사용자 추적 가능</strong>
+</div>
+
+<pre><code><span class="comment-sql">-- ACCOUNTADMIN으로 실행</span>
+<span class="keyword-sql">USE ROLE</span> ACCOUNTADMIN;
+
+<span class="comment-sql">-- Streamlit 앱의 Owner 롤에 READ SESSION 부여</span>
+<span class="comment-sql">-- (앱을 ACCOUNTADMIN으로 만들었다면)</span>
+<span class="keyword-sql">GRANT READ SESSION ON ACCOUNT TO ROLE</span> ACCOUNTADMIN;
+
+<span class="comment-sql">-- 만약 별도 롤로 만들었다면</span>
+<span class="comment-sql">-- GRANT READ SESSION ON ACCOUNT TO ROLE MY_APP_OWNER_ROLE;</span></code></pre>
+
+<h2 id="result">결과 확인</h2>
+
+<p>
+앱에 접속하면 로그 테이블에 <strong>실제 사용자 이름</strong>이 기록됩니다:
+</p>
+
+<pre><code><span class="keyword-sql">SELECT</span> USER_NAME, ACTION, PAGE_NAME, EVENT_TIME
+<span class="keyword-sql">FROM</span> STREAMLIT_USER_TRACKING_DEMO.APP.STREAMLIT_ACCESS_LOG
+<span class="keyword-sql">ORDER BY</span> EVENT_TIME <span class="keyword-sql">DESC</span>
+<span class="keyword-sql">LIMIT</span> 10;</code></pre>
+
+<p>
+앱에 접속하면 아래와 같이 <strong>실제 접속한 사용자의 이름</strong>이 자동으로 기록됩니다. 
+가짜 데이터가 아닌, 진짜 Snowflake 로그인 사용자명이 찍힙니다!
+</p>
+
+<div class="info-box">
+    <strong>💡 처음엔 빈 테이블!</strong><br>
+    로그 테이블은 처음에는 비어 있습니다. 앱에 접속하면 그때부터 실시간으로 데이터가 쌓이기 시작합니다.
+    User Analytics 탭에서 바로 확인할 수 있습니다.
+</div>
+
+<p class="caption">READ SESSION 권한이 있으면 실제 접속자가 정확히 기록됨</p>
+
+<h2 id="tips">실무 팁</h2>
+
+<h3>1. 추적할 수 있는 액션 타입</h3>
+
+<table>
+    <tr>
+        <th>Action</th>
+        <th>설명</th>
+        <th>로깅 위치</th>
+    </tr>
+    <tr>
+        <td><code>session_start</code></td>
+        <td>새 세션 시작</td>
+        <td>session_state 초기화 시</td>
+    </tr>
+    <tr>
+        <td><code>page_view</code></td>
+        <td>페이지/탭 조회</td>
+        <td>각 탭 진입 시</td>
+    </tr>
+    <tr>
+        <td><code>filter_change</code></td>
+        <td>필터 변경</td>
+        <td>selectbox, slider 등 변경 시</td>
+    </tr>
+    <tr>
+        <td><code>data_export</code></td>
+        <td>데이터 다운로드</td>
+        <td>Export 버튼 클릭 시</td>
+    </tr>
+    <tr>
+        <td><code>chart_interaction</code></td>
+        <td>차트 인터랙션</td>
+        <td>차트 클릭/줌 시</td>
+    </tr>
+</table>
+
+<h3>2. 성능 고려사항</h3>
+
+<div class="highlight">
+    <strong>💡 로깅은 비동기로!</strong><br>
+    로깅 실패가 앱 동작에 영향을 주면 안 됩니다. <code>try-except</code>로 감싸고, 실패해도 <code>pass</code> 처리하세요.
+</div>
+
+<h3>3. 프로덕션 환경 권장 구조</h3>
+
+<pre><code><span class="comment-sql">앱 A: Sales Dashboard (데이터 조회용)</span>
+  └── 로깅 → SALES_DASHBOARD_LOG 테이블
+
+<span class="comment-sql">앱 B: User Analytics Dashboard (관리자용)</span>
+  └── 조회 → 모든 *_LOG 테이블 집계</code></pre>
+
+<p>
+데모에서는 한 앱에 두 탭으로 구현했지만, 실제 운영 시에는 <strong>데이터 대시보드</strong>와 <strong>관리자용 분석 대시보드</strong>를 분리하는 것이 좋습니다.
+</p>
+
+<h3>4. 추가 분석 쿼리 예시</h3>
+
+<pre><code><span class="comment-sql">-- 일별 활성 사용자 (DAU)</span>
+<span class="keyword-sql">SELECT</span> 
+    DATE(EVENT_TIME) <span class="keyword-sql">AS</span> DATE,
+    COUNT(<span class="keyword-sql">DISTINCT</span> USER_NAME) <span class="keyword-sql">AS</span> DAU
+<span class="keyword-sql">FROM</span> STREAMLIT_ACCESS_LOG
+<span class="keyword-sql">WHERE</span> ACTION = <span class="string-sql">'session_start'</span>
+<span class="keyword-sql">GROUP BY</span> 1
+<span class="keyword-sql">ORDER BY</span> 1 <span class="keyword-sql">DESC</span>;
+
+<span class="comment-sql">-- 사용자별 평균 세션 시간 (근사)</span>
+<span class="keyword-sql">SELECT</span> 
+    USER_NAME,
+    COUNT(<span class="keyword-sql">DISTINCT</span> SESSION_ID) <span class="keyword-sql">AS</span> SESSIONS,
+    COUNT(*) <span class="keyword-sql">AS</span> TOTAL_ACTIONS,
+    ROUND(COUNT(*) / COUNT(<span class="keyword-sql">DISTINCT</span> SESSION_ID), 1) <span class="keyword-sql">AS</span> AVG_ACTIONS_PER_SESSION
+<span class="keyword-sql">FROM</span> STREAMLIT_ACCESS_LOG
+<span class="keyword-sql">GROUP BY</span> 1
+<span class="keyword-sql">ORDER BY</span> 3 <span class="keyword-sql">DESC</span>;</code></pre>
+
+<h2>마무리</h2>
+
+<p>
+Streamlit in Snowflake에서 <strong>실제 사용자 추적</strong>의 핵심은 단 하나입니다:
+</p>
+
+<div class="success-box" style="text-align: center; font-size: 1.2em;">
+    <code>GRANT READ SESSION ON ACCOUNT TO ROLE &lt;OWNER_ROLE&gt;;</code>
+</div>
+
+<p>
+이 한 줄만 실행하면 <code>CURRENT_USER()</code>가 실제 접속자를 반환하고, 나머지는 로깅 로직을 어떻게 설계하느냐의 문제입니다.
+</p>
+
+<p>
+이 방법을 활용하면:
+</p>
+<ul>
+    <li>✅ 대시보드 활용도 측정</li>
+    <li>✅ 사용자별 행동 패턴 분석</li>
+    <li>✅ 기능별 사용 빈도 파악</li>
+    <li>✅ 비활성 사용자 식별 및 리텐션 관리</li>
+</ul>
+
+<p>
+<strong>직접 해보기:</strong> 위 코드를 여러분의 Snowflake 계정에 배포하고, 동료들에게 접속을 부탁해보세요. User Analytics 탭에서 누가 언제 무엇을 했는지 실시간으로 확인할 수 있습니다!
+</p>
+
+<hr style="margin: 3em 0;">
+
+<p style="color: #666; font-size: 0.9em;">
+<strong>관련 문서:</strong><br>
+• <a href="https://docs.snowflake.com/en/developer-guide/streamlit/about-streamlit">Streamlit in Snowflake 공식 문서</a><br>
+• <a href="https://docs.snowflake.com/en/sql-reference/sql/grant-privilege">GRANT 권한 문서</a>
+</p>
+
+<div style="margin-top: 3em; padding: 20px; background: #f8f9fa; border-radius: 8px;">
+    <p style="margin: 0;">
+        <strong>👋 피드백 환영합니다!</strong><br>
+        질문이나 개선 아이디어가 있으시면 댓글로 남겨주세요.
+    </p>
+</div>
+
+</body>
+</html>

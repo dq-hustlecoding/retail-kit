@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CoCo in Snowsight로 Snowflake AI 전체 스택 구축하기 — 더미 데이터부터 CoWork까지</title>
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif;
+    font-size: 18px;
+    line-height: 1.8;
+    color: #292929;
+    max-width: 740px;
+    margin: 0 auto;
+    padding: 40px 20px;
+    background: #fff;
+  }
+  h1 { font-size: 42px; font-weight: 700; line-height: 1.2; margin-bottom: 16px; }
+  h2 { font-size: 30px; font-weight: 700; margin-top: 60px; margin-bottom: 16px; }
+  h3 { font-size: 22px; font-weight: 700; margin-top: 40px; margin-bottom: 12px; }
+  h4 { font-size: 18px; font-weight: 700; margin-top: 24px; margin-bottom: 8px; }
+  p { margin: 16px 0; }
+  ul, ol { margin: 16px 0; padding-left: 28px; }
+  li { margin: 8px 0; }
+  code {
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    font-size: 15px;
+    background: #f3f4f5;
+    padding: 2px 6px;
+    border-radius: 3px;
+    color: #1a1a1a;
+  }
+  pre {
+    background: #1e1e1e;
+    color: #d4d4d4;
+    padding: 20px 24px;
+    border-radius: 6px;
+    overflow-x: auto;
+    font-size: 14px;
+    line-height: 1.6;
+    margin: 20px 0;
+  }
+  pre code {
+    background: none;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+  pre.chat-input {
+    background: #f8f9fa;
+    color: #1a1a1a;
+    border-left: 4px solid #29B5E8;
+    border-radius: 0 6px 6px 0;
+  }
+  pre.chat-output {
+    background: #f0f7f0;
+    color: #1a1a1a;
+    border-left: 4px solid #27ae60;
+    border-radius: 0 6px 6px 0;
+  }
+  pre.sql-block {
+    background: #1e1e1e;
+    color: #9cdcfe;
+  }
+  blockquote {
+    border-left: 4px solid #29B5E8;
+    padding: 12px 20px;
+    margin: 24px 0;
+    background: #f0f8ff;
+    border-radius: 0 6px 6px 0;
+  }
+  blockquote.tip {
+    border-color: #f39c12;
+    background: #fffbf0;
+  }
+  blockquote.warn {
+    border-color: #e74c3c;
+    background: #fff5f5;
+  }
+  blockquote.check {
+    border-color: #27ae60;
+    background: #f0fff4;
+  }
+  blockquote.important {
+    border-color: #8e44ad;
+    background: #faf0ff;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 20px 0;
+    font-size: 15px;
+  }
+  th {
+    background: #29B5E8;
+    color: white;
+    padding: 10px 14px;
+    text-align: left;
+    font-weight: 600;
+  }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid #e0e0e0;
+  }
+  tr:nth-child(even) td { background: #f9f9f9; }
+  .subtitle {
+    font-size: 22px;
+    color: #6b6b6b;
+    margin-bottom: 40px;
+    line-height: 1.5;
+  }
+  .step-badge {
+    display: inline-block;
+    background: #29B5E8;
+    color: white;
+    padding: 3px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .duration {
+    color: #6b6b6b;
+    font-size: 15px;
+    font-style: italic;
+  }
+  hr { border: none; border-top: 2px solid #e0e0e0; margin: 48px 0; }
+  strong { font-weight: 700; }
+  em { font-style: italic; }
+  .tag { color: #29B5E8; font-weight: 600; }
+</style>
+<meta name="robots" content="noindex, nofollow">
+</head>
+<body>
+
+<h1>CoCo in Snowsight로 Snowflake AI 전체 스택 구축하기 — 더미 데이터부터 CoWork까지</h1>
+
+<p class="subtitle">Hands-on Lab: 설치 없이 Snowsight 브라우저 하나로 데이터 생성, Semantic View, Intelligence Agent, Snowflake CoWork까지 — AI 기반 분석의 모든 것을 90분 안에 체험합니다.</p>
+
+<hr>
+
+<h2>1. 소개</h2>
+
+<h3>이 핸즈온의 컨셉</h3>
+
+<p>이 핸즈온에서는 <strong>Cortex Code (CoCo) in Snowsight</strong>라는 AI 기반 개발 환경 하나만으로 Snowflake의 AI 전체 스택을 구축합니다. 터미널 설치 없이 브라우저에서 자연어로 지시하면 AI가 알아서 SQL을 작성하고, 데이터를 생성하고, Semantic View를 만들고, Agent를 구축합니다.</p>
+
+<blockquote class="important">
+<strong>⚠ CoCo UI vs CoCo CLI — 중요한 차이</strong><br><br>
+이 핸즈온은 <strong>Snowsight 브라우저 안에 내장된 CoCo UI</strong>를 사용합니다. 터미널에서 실행하는 Cortex Code CLI(CoCo CLI)와는 다른 방식입니다.<br><br>
+가장 중요한 차이: 스킬 호출 시 <strong><code>/스킬명</code></strong> 접두사를 사용합니다 (CLI의 <code>$스킬명</code>이 아닙니다).
+</blockquote>
+
+<table>
+  <tr>
+    <th>항목</th>
+    <th>CoCo CLI (터미널)</th>
+    <th>CoCo in Snowsight (오늘)</th>
+  </tr>
+  <tr>
+    <td>환경 준비</td>
+    <td>curl/PowerShell로 설치 필요</td>
+    <td><strong>Snowsight 로그인만 하면 즉시 사용</strong></td>
+  </tr>
+  <tr>
+    <td>인증</td>
+    <td>PAT(프로그래매틱 토큰) 발급 필요</td>
+    <td><strong>Snowsight 로그인 = 자동 인증</strong></td>
+  </tr>
+  <tr>
+    <td>스킬 접두사</td>
+    <td><code>$semantic-view</code></td>
+    <td><strong><code>/semantic-view</code></strong></td>
+  </tr>
+  <tr>
+    <td>결과 확인</td>
+    <td>터미널 텍스트 출력</td>
+    <td>동일 화면에서 즉시 테이블 확인</td>
+  </tr>
+  <tr>
+    <td>접속 경로</td>
+    <td>터미널에서 <code>cortex</code> 명령</td>
+    <td>Snowsight 우측 하단 Cortex Code 패널</td>
+  </tr>
+</table>
+
+<h3>오늘의 여정 (약 90분)</h3>
+<ul>
+  <li><strong>Step 0:</strong> 사전 준비 — 브라우저와 Snowflake 계정 확인</li>
+  <li><strong>Step 1:</strong> Snowsight에서 CoCo 접속 — 5분</li>
+  <li><strong>Step 2:</strong> 더미 데이터 생성 — 채팅 한 줄로 DB, 스키마, 5,500+ 행 — 15분</li>
+  <li><strong>Step 3:</strong> Semantic View 구축 — <code>/semantic-view</code> 스킬 활용 — 20분</li>
+  <li><strong>Step 4:</strong> Cortex Agent 생성 — <code>/cortex-agent</code> 스킬 활용 — 20분</li>
+  <li><strong>Step 5:</strong> Snowflake CoWork에서 테스트 — 자연어 탐색 — 15분</li>
+  <li><strong>Step 6:</strong> Notebook 자동 생성 — 분석 자동화 — 10분</li>
+</ul>
+
+<h3>사용하는 주요 번들 스킬</h3>
+<ul>
+  <li><code>/sql-author</code> — SQL 작성, 실행, 테이블 탐색</li>
+  <li><code>/semantic-view</code> — Semantic View 생성, 수정, VQR 추가</li>
+  <li><code>/cortex-agent</code> — Cortex Agent 생성, 편집, 테스트</li>
+  <li><code>/snowflake-notebooks</code> — 분석 노트북 생성 및 편집</li>
+</ul>
+
+<hr>
+
+<h2>2. 사전 준비</h2>
+
+<p>이 핸즈온의 가장 큰 장점은 <strong>사전 준비가 거의 없다</strong>는 것입니다. 필요한 것은 단 두 가지입니다:</p>
+
+<ul>
+  <li>✅ <strong>Snowflake 계정</strong> — ACCOUNTADMIN 역할 또는 동등 권한. <a href="https://app.snowflake.com">app.snowflake.com</a> 로그인 확인.</li>
+  <li>✅ <strong>최신 웹 브라우저</strong> — Chrome, Edge, Firefox 등. 별도 앱 설치 불필요.</li>
+</ul>
+
+<blockquote class="check">
+<strong>✅ 접속 확인 방법</strong><br>
+Snowsight 로그인 후 좌측 메뉴에서 <strong>AI &amp; ML → Cortex Code</strong>가 보이면 준비 완료입니다.
+</blockquote>
+
+<blockquote class="tip">
+<strong>💡 Snowflake 계정이 없는 경우</strong><br>
+CoCo 전용 무료 체험 계정을 신청하세요: <a href="https://signup.snowflake.com">signup.snowflake.com</a>
+</blockquote>
+
+<hr>
+
+<h2>3. Step 1 — Snowsight에서 CoCo 접속</h2>
+<p class="duration">⏱ 약 5분</p>
+
+<h3>3.1 CoCo 채팅창 열기</h3>
+
+<p>CoCo in Snowsight는 Snowsight 우측 하단의 사이드패널로 접근합니다. 4단계로 채팅창을 열어봅니다:</p>
+
+<ol>
+  <li><a href="https://app.snowflake.com">app.snowflake.com</a>에 로그인합니다.</li>
+  <li>우측 하단에서 <strong>Cortex Code</strong> 아이콘을 클릭합니다.</li>
+  <li>채팅 사이드패널이 열리면 준비 완료입니다.</li>
+  <li>채팅창에 자연어로 원하는 작업을 입력하면 CoCo가 처리합니다.</li>
+</ol>
+
+<blockquote class="check">
+<strong>✅ 체크포인트</strong>: Snowsight 우측 하단 &gt; Cortex Code를 클릭하면 채팅창이 열립니다. 별도 설치나 인증 설정은 필요 없습니다.
+</blockquote>
+
+<h3>3.2 Cortex Code 화면 구성</h3>
+
+<p>CoCo 채팅창에서 사용할 수 있는 주요 기능입니다:</p>
+
+<ul>
+  <li><strong>자연어 입력</strong> — SQL, 분석, 배포 등 원하는 작업을 한국어/영어로 입력</li>
+  <li><strong>스킬 호출</strong> — <code>/스킬명</code> 접두사로 번들 스킬 명시적 활성화</li>
+  <li><strong>SQL 즉시 실행</strong> — 생성된 SQL을 채팅창 내에서 바로 실행 가능</li>
+  <li><strong>결과 미리보기</strong> — 쿼리 결과 테이블이 채팅 응답 안에서 표시</li>
+  <li><strong>세션 유지</strong> — 대화 맥락이 이어져 후속 질문 가능</li>
+</ul>
+
+<h3>3.3 Cross-Region Inference 활성화 (최초 1회)</h3>
+
+<p>AI 모델 호출을 위해 Cross-Region Inference를 활성화합니다. CoCo 채팅창에 다음을 입력합니다:</p>
+
+<pre class="chat-input"><code>ACCOUNTADMIN 역할로 Cross-Region Inference를 ANY_REGION으로 활성화해줘</code></pre>
+
+<p>CoCo가 자동으로 다음 SQL을 생성하고 실행합니다:</p>
+
+<pre class="sql-block"><code>USE ROLE ACCOUNTADMIN;
+ALTER ACCOUNT SET CORTEX_ENABLED_CROSS_REGION = 'ANY_REGION';</code></pre>
+
+<blockquote>
+<strong>💡 참고</strong>: 계정에 이미 Cross-Region이 활성화되어 있다면 이 단계는 건너뛰어도 됩니다.
+</blockquote>
+
+<hr>
+
+<h2>4. Step 2 — 더미 데이터 생성</h2>
+<p class="duration">⏱ 약 15분</p>
+
+<h3>4.1 데이터베이스 및 스키마 생성</h3>
+
+<blockquote class="warn">
+<strong>⚠ 중요 — 번호 충돌 방지</strong><br>
+같은 계정에서 여러 명이 동시에 실습합니다. 반드시 DB/웨어하우스 이름에 <strong>본인 번호</strong>를 포함해야 충돌이 없습니다. 예시: <code>CORTEX_HOL_01</code>, <code>CORTEX_HOL_WH_01</code> (01 자리에 본인 번호 입력)
+</blockquote>
+
+<p>CoCo에게 실습용 환경을 만들어달라고 요청합니다:</p>
+
+<pre class="chat-input"><code>다음 요구사항에 맞게 DB와 WH를 생성해줘:
+- 데이터베이스: CORTEX_HOL_01
+- 스키마: CORTEX_HOL_01.RAW, CORTEX_HOL_01.ANALYTICS
+- 웨어하우스: CORTEX_HOL_WH_01 (XS 사이즈, 60초 auto-suspend)
+- 역할: ACCOUNTADMIN 사용</code></pre>
+
+<p>CoCo가 자동으로 SQL을 생성하고 실행합니다:</p>
+
+<pre class="sql-block"><code>USE ROLE ACCOUNTADMIN;
+CREATE DATABASE IF NOT EXISTS CORTEX_HOL_01;
+CREATE SCHEMA IF NOT EXISTS CORTEX_HOL_01.RAW;
+CREATE SCHEMA IF NOT EXISTS CORTEX_HOL_01.ANALYTICS;
+CREATE WAREHOUSE IF NOT EXISTS CORTEX_HOL_WH_01
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE;
+
+-- ✓ All objects created successfully.</code></pre>
+
+<blockquote class="check">
+<strong>✅ 체크포인트</strong>: Snowsight &gt; Data &gt; Databases에서 <code>CORTEX_HOL_01</code>(본인 번호) 데이터베이스와 <code>RAW</code>, <code>ANALYTICS</code> 스키마 2개가 보이면 성공입니다.
+</blockquote>
+
+<h3>4.2 더미 데이터 생성</h3>
+
+<p>이제 온라인 쇼핑몰 시나리오의 더미 데이터를 생성합니다:</p>
+
+<pre class="chat-input"><code>CORTEX_HOL_01.RAW 스키마에 온라인 쇼핑몰 데이터를 생성해줘.
+다음 테이블들을 만들고 현실적인 더미 데이터를 넣어줘:
+
+1. CUSTOMERS (500행): customer_id, name, email, region(서울/경기/부산/대구/광주),
+   grade(Premium/Gold/Silver), signup_date, age_group
+2. PRODUCTS (30행): product_id, product_name, category(전자기기/패션/식품/건강/생활),
+   price, brand
+3. ORDERS (5000행): order_id, customer_id, product_id, order_date(2024-01~2025-06),
+   quantity, order_amount, order_status(완료/취소/반품)
+
+- 한국어 데이터로 생성
+- customer_id, product_id로 테이블 간 관계 설정
+- order_amount = price * quantity 기반으로 현실적으로</code></pre>
+
+<blockquote>
+<strong>💡 CoCo의 데이터 생성 방식</strong>: CoCo는 <code>GENERATOR()</code> 함수, <code>UNIFORM()</code>, <code>ARRAY_CONSTRUCT()</code> 등 Snowflake 내장 함수를 활용하여 효율적으로 대량의 더미 데이터를 생성합니다. 외부 파일 업로드 없이도 현실적인 테스트 데이터를 만들 수 있습니다. 이 과정은 1~2분 정도 소요됩니다.
+</blockquote>
+
+<h3>4.3 데이터 확인</h3>
+
+<pre class="chat-input"><code>방금 만든 3개 테이블의 행 수와 샘플 데이터를 각각 5행씩 보여줘</code></pre>
+
+<pre class="chat-output"><code>CUSTOMERS — 500 rows
+CUSTOMER_ID | NAME   | REGION | GRADE
+1           | 김민수 | 서울   | Premium
+2           | 이지영 | 경기   | Gold
+...
+
+PRODUCTS — 30 rows
+...
+
+ORDERS — 5,000 rows
+...</code></pre>
+
+<blockquote class="check">
+<strong>✅ Snowsight에서 확인</strong>: Data &gt; Databases &gt; CORTEX_HOL_01 &gt; RAW 스키마에 <code>CUSTOMERS</code>, <code>PRODUCTS</code>, <code>ORDERS</code> 3개 테이블이 보이면 완료입니다.
+</blockquote>
+
+<hr>
+
+<h2>5. Step 3 — Semantic View 구축</h2>
+<p class="duration">⏱ 약 20분</p>
+
+<h3>5.1 Semantic View란?</h3>
+
+<p>Semantic View는 Cortex Analyst가 테이블 구조와 비즈니스 용어를 이해할 수 있도록 하는 메타데이터 레이어입니다. 비즈니스 사용자가 "이번 달 매출이 얼마야?"라고 물어보면, Semantic View의 정보를 참고하여 정확한 SQL을 생성합니다.</p>
+
+<p>Semantic View가 정의하는 것들:</p>
+
+<ul>
+  <li><strong>Logical Tables</strong> — 비즈니스 엔티티 (고객, 주문, 제품 등)</li>
+  <li><strong>Dimensions</strong> — 범주형 컨텍스트 (고객명, 카테고리, 날짜 등)</li>
+  <li><strong>Facts</strong> — 행 수준 정량 데이터 (주문 금액, 수량 등)</li>
+  <li><strong>Metrics</strong> — 집계된 비즈니스 KPI (총 매출, 평균 주문 금액 등)</li>
+  <li><strong>Relationships</strong> — 테이블 간 조인 관계</li>
+</ul>
+
+<h3>5.2 Step A — 테이블 구조 사전 확인 (오류 방지 필수 단계)</h3>
+
+<blockquote class="warn">
+<strong>⚠ Semantic View 오류의 가장 흔한 원인</strong><br><br>
+<code>/semantic-view</code> 스킬에 테이블 이름만 전달하면, 스킬이 컬럼명과 JOIN 관계를 <em>추측</em>해야 합니다. 이 추측이 빗나갈 때 "<code>invalid identifier</code>" 또는 "<code>column not found</code>" 오류가 발생합니다.<br><br>
+<strong>해결책: Semantic View 생성 전에 반드시 테이블 구조를 먼저 확인합니다.</strong>
+</blockquote>
+
+<p>다음 명령으로 테이블 구조를 먼저 확인합니다:</p>
+
+<pre class="chat-input"><code>CORTEX_HOL_01.RAW 스키마의 CUSTOMERS, PRODUCTS, ORDERS 테이블을
+각각 DESCRIBE해서 컬럼명과 데이터 타입을 모두 보여줘</code></pre>
+
+<p>CoCo가 각 테이블의 컬럼 구조를 응답으로 보여줍니다. 이 정보를 다음 단계에서 활용합니다:</p>
+
+<pre class="chat-output"><code>CUSTOMERS 컬럼: customer_id (NUMBER), name (VARCHAR), email (VARCHAR),
+  region (VARCHAR), grade (VARCHAR), signup_date (DATE), age_group (VARCHAR)
+
+PRODUCTS 컬럼: product_id (NUMBER), product_name (VARCHAR), category (VARCHAR),
+  price (NUMBER), brand (VARCHAR)
+
+ORDERS 컬럼: order_id (NUMBER), customer_id (NUMBER), product_id (NUMBER),
+  order_date (DATE), quantity (NUMBER), order_amount (NUMBER), order_status (VARCHAR)</code></pre>
+
+<h3>5.3 Step B — Semantic View 생성 (개선된 명시적 프롬프트)</h3>
+
+<p>테이블 구조를 확인한 후, 컬럼명·JOIN 관계·Metric 계산식을 <strong>명시적으로 포함</strong>하여 Semantic View를 생성합니다. 이것이 오류를 크게 줄이는 핵심입니다:</p>
+
+<pre class="chat-input"><code>/semantic-view 다음 정보를 기반으로 Semantic View를 생성해줘.
+
+[이름]
+CORTEX_HOL_01.ANALYTICS.SHOPPING_SV
+
+[테이블 구조]
+- CUSTOMERS(customer_id PK, name, email, region, grade, signup_date, age_group)
+- PRODUCTS(product_id PK, product_name, category, price, brand)
+- ORDERS(order_id PK, customer_id FK→CUSTOMERS, product_id FK→PRODUCTS,
+         order_date, quantity, order_amount, order_status)
+
+[JOIN 관계 — 반드시 아래 키 사용]
+- ORDERS.customer_id = CUSTOMERS.customer_id
+- ORDERS.product_id = PRODUCTS.product_id
+
+[Dimensions]
+region, grade, age_group, category, brand, order_status,
+order_date(DATE 타입, 월별 집계 지원), product_name
+
+[Facts]
+order_amount (NUMBER), quantity (NUMBER)
+
+[Metrics — 계산식 명시]
+- 총매출 = SUM(order_amount)
+- 주문건수 = COUNT(order_id)
+- 평균주문금액 = AVG(order_amount)
+- 구매고객수 = COUNT(DISTINCT customer_id)
+
+[기타 요구사항]
+- 한국어 description 포함
+- Verified Queries 3개 이상 (SQL도 직접 생성할 것):
+  1. "이번 달 카테고리별 매출은?"
+     힌트 SQL: SELECT p.category, SUM(o.order_amount) AS 총매출
+               FROM ORDERS o JOIN PRODUCTS p ON o.product_id = p.product_id
+               WHERE DATE_TRUNC('month', o.order_date) = DATE_TRUNC('month', CURRENT_DATE)
+               GROUP BY 1
+  2. "지역별 Premium 고객 수는?"
+     힌트 SQL: SELECT region, COUNT(*) AS 고객수
+               FROM CUSTOMERS WHERE grade = 'Premium' GROUP BY 1
+  3. "월별 매출 추이를 보여줘"
+     힌트 SQL: SELECT DATE_TRUNC('month', order_date) AS 월,
+               SUM(order_amount) AS 총매출
+               FROM ORDERS GROUP BY 1 ORDER BY 1</code></pre>
+
+<blockquote>
+<strong>💡 왜 이렇게 길게 써야 하나요?</strong><br><br>
+Semantic View를 생성하는 SQL은 컬럼 이름, JOIN 키, 집계 계산식이 모두 정확히 일치해야 합니다. 힌트 SQL을 포함하면 스킬이 검증된 SQL을 Verified Query로 등록하므로, 이후 Cortex Analyst 테스트에서 바로 정확한 결과가 나옵니다.
+</blockquote>
+
+<p>스킬이 활성화되면 다음과 같은 작업을 자동 수행합니다:</p>
+
+<pre class="chat-output"><code>Loading skill: semantic-view...
+Analyzing 3 tables in CORTEX_HOL_01.RAW...
+Generating semantic view definition...
+Creating verified queries...
+
+CREATE OR REPLACE SEMANTIC VIEW CORTEX_HOL_01.ANALYTICS.SHOPPING_SV
+  COMMENT = '온라인 쇼핑몰 분석용 시맨틱 뷰'
+  ...
+
+✓ Semantic View created: CORTEX_HOL_01.ANALYTICS.SHOPPING_SV
+✓ Verified Queries: 3 registered</code></pre>
+
+<h3>5.4 Custom Instructions 추가</h3>
+
+<p>비즈니스 약어와 분석 규칙을 추가합니다. 이 설정이 있어야 "VIP 고객 분석해줘"라고 말했을 때 AI가 올바른 조건을 자동 적용합니다:</p>
+
+<pre class="chat-input"><code>SHOPPING_SV에 Custom Instructions를 추가해줘:
+
+SQL Generation Instructions:
+## 기본 규칙
+- 모든 금액은 원화(₩) 기준, 천원 단위로 표시
+- 소수점은 2자리까지 반올림
+
+## 고객 세그먼트 약어
+- VIP: grade = 'Premium' AND 누적 구매액 상위 10%
+- 이탈위험: 최근 3개월(90일) 주문이 없는 고객 (order_date 기준)
+- 충성고객: 최근 3개월 동안 월 2회 이상 주문하는 고객
+
+## 필수 포함 지표
+지표 관련 질문 시 아래를 함께 포함:
+1. 주문건수
+2. 매출(order_amount 합계)
+3. 구매자수(DISTINCT customer_id)
+4. 평균 주문금액</code></pre>
+
+<pre class="chat-output"><code>✓ Custom Instructions updated successfully.
+
+효과: 이제 "VIP 고객 분석" → grade='Premium' AND 구매액 상위 10% 자동 적용
+      "이탈위험 고객" → 최근 90일 주문 없음 조건 자동 적용</code></pre>
+
+<h3>5.5 Semantic View 테스트</h3>
+
+<p>Cortex Analyst Playground에서 자연어 질문으로 SQL 자동 생성을 확인합니다:</p>
+
+<pre class="chat-input"><code>SHOPPING_SV 시맨틱뷰로 "이번 달 카테고리별 매출은?" 질문에 대해
+Cortex Analyst가 어떤 SQL을 생성하는지 테스트해줘</code></pre>
+
+<pre class="chat-output"><code>생성된 SQL:
+SELECT p.category,
+       SUM(o.order_amount) AS 총매출,
+       COUNT(*) AS 주문건수
+FROM ORDERS o
+JOIN PRODUCTS p ON o.product_id = p.product_id
+WHERE DATE_TRUNC('month', order_date)
+      = DATE_TRUNC('month', CURRENT_DATE)
+GROUP BY 1
+ORDER BY 2 DESC
+
+결과:
+카테고리   | 총매출      | 주문건수
+전자기기   | ₩4,280,000  | 142
+패션       | ₩2,950,000  | 215
+식품       | ₩1,820,000  | 189
+건강       | ₩1,240,000  | 98</code></pre>
+
+<blockquote class="check">
+<strong>✅ Snowsight에서 확인</strong>: AI &amp; ML &gt; Cortex Analyst에서 <code>SHOPPING_SV</code>를 선택하고, 자연어 질문에 올바른 SQL과 결과가 나타나면 Semantic View 완성입니다.
+</blockquote>
+
+<hr>
+
+<h2>6. Step 4 — Cortex Agent 생성</h2>
+<p class="duration">⏱ 약 20분</p>
+
+<h3>6.1 Cortex Agent란?</h3>
+
+<p>Cortex Agent는 Semantic View(구조화 데이터)와 Cortex Search(비정형 데이터)를 도구(Tool)로 활용하여 복잡한 비즈니스 질문에 답하는 AI 오케스트레이터입니다. 질문을 분석하고, 적절한 도구를 선택하고, 결과를 종합하여 응답합니다.</p>
+
+<table>
+  <tr>
+    <th>기능</th>
+    <th>Semantic View만 사용</th>
+    <th>Cortex Agent 사용</th>
+  </tr>
+  <tr>
+    <td>대화 방식</td>
+    <td>단일 질문 → SQL</td>
+    <td>멀티턴 대화 (맥락 유지)</td>
+  </tr>
+  <tr>
+    <td>복합 질문</td>
+    <td>불가</td>
+    <td>여러 도구 결합 가능</td>
+  </tr>
+  <tr>
+    <td>응답 스타일</td>
+    <td>SQL 결과 테이블</td>
+    <td>요약 + 데이터 + 인사이트</td>
+  </tr>
+  <tr>
+    <td>비정형 데이터</td>
+    <td>불가</td>
+    <td>Cortex Search로 연동 가능</td>
+  </tr>
+</table>
+
+<h3>6.2 Agent 생성 (<code>/cortex-agent</code> 스킬)</h3>
+
+<pre class="chat-input"><code>/cortex-agent 다음 설정으로 새로운 Cortex Agent를 생성해줘:
+
+- Database/Schema: CORTEX_HOL_01.ANALYTICS
+- Agent 이름: SHOPPING_AGENT
+- Model: auto
+- Tools: CORTEX_HOL_01.ANALYTICS.SHOPPING_SV (Cortex Analyst)
+- Response Instructions:
+  "항상 한국어로 응답하세요.
+   분석 결과를 먼저 요약(1-2줄)하고, 상세 데이터를 제시하세요.
+   가능한 경우 비즈니스 인사이트와 액션 제안을 포함하세요."
+- Sample Questions:
+  1. "이번 달 매출 현황을 알려줘"
+  2. "Premium 고객의 구매 패턴은?"
+  3. "가장 인기 있는 카테고리 Top 5는?"</code></pre>
+
+<pre class="chat-output"><code>Loading skill: cortex-agent...
+Creating agent CORTEX_HOL_01.ANALYTICS.SHOPPING_AGENT...
+
+CREATE OR REPLACE AGENT CORTEX_HOL_01.ANALYTICS.SHOPPING_AGENT
+  MODEL = 'auto'
+  RESPONSE_INSTRUCTIONS = '항상 한국어로 응답하세요.
+    분석 결과를 먼저 요약(1-2줄)하고, 상세 데이터를 제시하세요.
+    가능한 경우 비즈니스 인사이트와 액션 제안을 포함하세요.'
+  TOOLS = (
+    CORTEX_HOL_01.ANALYTICS.SHOPPING_SV
+  );
+
+✓ Agent created: CORTEX_HOL_01.ANALYTICS.SHOPPING_AGENT
+✓ Tools registered: SHOPPING_SV</code></pre>
+
+<h3>6.3 Agent 테스트 (CoCo 채팅에서)</h3>
+
+<pre class="chat-input"><code>방금 만든 SHOPPING_AGENT에게 "VIP 고객의 최근 3개월 구매 패턴을 분석해줘"
+라고 질문을 보내고 결과를 보여줘</code></pre>
+
+<pre class="chat-output"><code>📊 VIP 고객 구매 패턴 분석 결과
+
+VIP 고객(Premium + 구매액 상위 10%) 47명 분석 결과:
+• 평균 주문금액: ₩128,400 (일반 고객 대비 2.3배)
+• 주요 카테고리: 전자기기 42%, 패션 31%
+• 구매 주기: 평균 12.4일
+
+💡 인사이트: VIP 재구매율이 전월 대비 8% 감소.
+   개인화 프로모션 강화 권장.</code></pre>
+
+<blockquote class="check">
+<strong>✅ 체크포인트</strong>: Snowsight &gt; AI &amp; ML &gt; Agents에서 <code>SHOPPING_AGENT</code>가 목록에 표시되고, 한국어 응답 / VIP 약어 인식 / 비즈니스 인사이트 포함이 확인되면 완료입니다.
+</blockquote>
+
+<hr>
+
+<h2>7. Step 5 — Snowflake CoWork에서 테스트</h2>
+<p class="duration">⏱ 약 15분</p>
+
+<h3>7.1 Snowflake CoWork란?</h3>
+
+<p>Snowflake CoWork (구 Snowflake Intelligence)는 비즈니스 사용자를 위한 개인 AI 에이전트 인터페이스입니다. 우리가 방금 만든 Agent를 CoWork에서 대화형으로 사용할 수 있습니다.</p>
+
+<table>
+  <tr>
+    <th></th>
+    <th>CoCo (개발자용)</th>
+    <th>CoWork (비즈니스 사용자용)</th>
+  </tr>
+  <tr>
+    <td>대상</td>
+    <td>개발자, 데이터 엔지니어</td>
+    <td>비즈니스 사용자, 분석가</td>
+  </tr>
+  <tr>
+    <td>용도</td>
+    <td>SQL 작성, 오브젝트 생성, 배포</td>
+    <td>데이터 질문, 인사이트 탐색</td>
+  </tr>
+  <tr>
+    <td>인터페이스</td>
+    <td>IDE 스타일 채팅 + 코드 실행</td>
+    <td>채팅 + 자동 시각화 + 공유</td>
+  </tr>
+  <tr>
+    <td>역할</td>
+    <td>오늘 Steps 1~4, 6에서 사용</td>
+    <td>이번 Step에서 사용</td>
+  </tr>
+</table>
+
+<p>CoWork의 주요 기능:</p>
+<ul>
+  <li><strong>Deep Research</strong> — 복잡한 질문을 서브태스크로 분할하여 심층 분석</li>
+  <li><strong>MCP 연결</strong> — Slack, Jira, Salesforce 등 외부 도구와 연동</li>
+  <li><strong>Artifacts</strong> — 분석 결과를 저장하고 팀과 공유</li>
+  <li><strong>모바일 지원</strong> — iOS 앱으로 어디서든 접근</li>
+</ul>
+
+<h3>7.2 CoWork 접속 &amp; 에이전트 선택</h3>
+
+<ol>
+  <li><a href="https://app.snowflake.com">app.snowflake.com</a>에 로그인합니다.</li>
+  <li>좌측 내비게이션에서 <strong>AI &amp; ML → Snowflake Intelligence</strong>를 클릭합니다 (또는 <a href="https://ai.snowflake.com">ai.snowflake.com</a> 직접 접속).</li>
+  <li>상단 에이전트 선택기에서 <strong>SHOPPING_AGENT</strong>를 선택합니다.</li>
+  <li>채팅창에 자연어로 비즈니스 질문을 시작합니다.</li>
+</ol>
+
+<h3>7.3 테스트 질문들</h3>
+
+<h4>테스트 1 — 기본 매출 분석</h4>
+
+<pre class="chat-input"><code>이번 달 카테고리별 매출과 주문건수를 알려줘</code></pre>
+
+<pre class="chat-output"><code>요약: 이번 달 전체 매출은 ₩8,920,000으로 전월 대비 5.2% 증가했습니다.
+
+카테고리   | 매출        | 주문건수
+전자기기   | ₩3,280,000  | 142건
+패션       | ₩2,640,000  | 215건
+식품       | ₩1,820,000  | 189건
+건강       | ₩1,180,000  | 98건</code></pre>
+
+<h4>테스트 2 — 비즈니스 약어 인식</h4>
+
+<pre class="chat-input"><code>VIP 고객과 일반 고객의 평균 주문 금액을 비교해줘</code></pre>
+
+<pre class="chat-output"><code>요약: VIP 고객의 평균 주문금액이 일반 고객보다 2.3배 높습니다.
+
+VIP 고객:  ₩128,400 (47명)
+일반 고객: ₩55,700  (453명)
+
+✓ VIP 약어 → Premium grade + 구매액 상위 10% 자동 적용</code></pre>
+
+<h4>테스트 3 — 멀티턴 대화 (이전 맥락 유지)</h4>
+
+<pre class="chat-input"><code>그 VIP 고객들이 가장 많이 구매하는 카테고리는?</code></pre>
+
+<pre class="chat-output"><code>요약: VIP 고객은 전자기기에 집중되어 있습니다.
+
+1위 전자기기: 구매 비율 42%
+2위 패션:     구매 비율 31%
+3위 건강용품: 구매 비율 18%
+
+✓ 이전 질문의 VIP 맥락(47명) 그대로 유지</code></pre>
+
+<h4>테스트 4 — 이탈위험 고객 분석</h4>
+
+<pre class="chat-input"><code>이탈위험 고객 리스트와 그들의 마지막 구매일을 보여줘</code></pre>
+
+<pre class="chat-output"><code>요약: 이탈위험 고객 38명을 식별했습니다. 즉시 리텐션 액션이 필요합니다.
+
+고객 A: 최종 구매 98일 전  (Gold 등급)
+고객 B: 최종 구매 112일 전 (Silver 등급)
+고객 C: 최종 구매 94일 전  (Premium 등급)
+
+✓ 이탈위험 → 최근 90일 미구매 조건 자동 적용</code></pre>
+
+<blockquote class="check">
+<strong>✅ 핵심 확인 포인트</strong>:
+<ul>
+  <li>자연어 질문 → 자동 SQL 생성 → 결과 + 시각화</li>
+  <li>Custom Instructions의 비즈니스 약어(VIP, 이탈위험) 정확 인식</li>
+  <li>멀티턴 대화 — 이전 맥락 유지</li>
+  <li>한국어 응답 + 비즈니스 인사이트 제공</li>
+</ul>
+</blockquote>
+
+<hr>
+
+<h2>8. Step 6 — Notebook 자동 생성</h2>
+<p class="duration">⏱ 약 10분</p>
+
+<h3>8.1 분석 노트북 생성</h3>
+
+<p>CoCo의 <code>/snowflake-notebooks</code> 스킬로 분석 노트북을 자동 생성합니다:</p>
+
+<pre class="chat-input"><code>/snowflake-notebooks CORTEX_HOL_01 데이터를 분석하는 노트북을 만들어줘.
+포함할 내용:
+1. SQL 셀: 월별 매출 추이 (2024-2025)
+2. SQL 셀: 지역별 x 카테고리별 매출 히트맵 데이터
+3. Python 셀: 위 데이터로 시각화 차트 생성 (matplotlib/plotly)
+4. SQL 셀: 고객 세그먼트별 RFM 분석
+5. Markdown 셀: 분석 결과 요약
+
+노트북 이름: Shopping_Analytics_Report
+위치: CORTEX_HOL_01.ANALYTICS</code></pre>
+
+<pre class="chat-output"><code>Loading skill: snowflake-notebooks...
+Creating notebook: Shopping_Analytics_Report...
+Adding cells...
+  [1/5] Markdown: 제목 및 소개
+  [2/5] SQL: 월별 매출 추이
+  [3/5] SQL: 지역별 x 카테고리별 크로스탭
+  [4/5] Python: 시각화 차트
+  [5/5] SQL: RFM 분석
+✓ Notebook created successfully.</code></pre>
+
+<h3>8.2 Snowsight에서 노트북 확인</h3>
+
+<p>Snowsight &gt; Projects &gt; Notebooks로 이동하여 생성된 노트북을 확인하고 <strong>Run All</strong>을 실행합니다.</p>
+
+<blockquote class="check">
+<strong>✅ 체크포인트</strong>: Snowsight &gt; Projects &gt; Notebooks에서 <code>Shopping_Analytics_Report</code>가 표시되고 Run All이 성공하면 완료입니다.
+</blockquote>
+
+<hr>
+
+<h2>9. 마무리 — 전체 요약</h2>
+
+<h3>오늘 CoCo 채팅 한 줄로 구축한 것들</h3>
+
+<ul>
+  <li><strong>Step 1</strong> — Snowsight 로그인 → CoCo 채팅창 열기 (설치 0분)</li>
+  <li><strong>Step 2</strong> — "DB 만들어줘" + "더미 데이터 넣어줘" → CORTEX_HOL_01 DB + 3개 테이블, 5,530+ 행</li>
+  <li><strong>Step 3</strong> — "<code>/semantic-view</code> 만들어줘" → Semantic View + Custom Instructions</li>
+  <li><strong>Step 4</strong> — "<code>/cortex-agent</code> 만들어줘" → Intelligence Agent</li>
+  <li><strong>Step 5</strong> — CoWork UI에서 대화 → 자연어 분석 시스템 완성</li>
+  <li><strong>Step 6</strong> — "<code>/snowflake-notebooks</code> 만들어줘" → 분석 노트북 자동 생성</li>
+</ul>
+
+<h3>핵심 인사이트</h3>
+
+<p>전통적으로 며칠이 걸리던 <em>"데이터 준비 → 메타데이터 정의 → AI Agent 구축 → 테스트"</em> 전체 사이클을 <strong>CoCo in Snowsight로 90분 안에 완료</strong>했습니다. 터미널 설치도, PAT 발급도, 별도 도구도 필요 없이 브라우저 하나로 완결됩니다.</p>
+
+<h3>CoCo in Snowsight가 제공하는 가치</h3>
+
+<ul>
+  <li><strong>자연어 개발</strong> — SQL/Python 작성 없이 의도만 전달하면 코드 자동 생성</li>
+  <li><strong>번들 스킬</strong> — <code>/</code> 접두사로 40개+ 전문 영역 스킬 즉시 활성화</li>
+  <li><strong>즉시 접속</strong> — 설치 없이 Snowsight 로그인만으로 시작</li>
+  <li><strong>End-to-End</strong> — 데이터 생성부터 AI Agent 배포까지 하나의 브라우저 화면에서 완결</li>
+  <li><strong>반복 개선</strong> — 대화형으로 점진적 개선 (Semantic View 수정, Instruction 보강)</li>
+</ul>
+
+<h3>다음 단계 추천</h3>
+
+<h4>1. Cortex Search 추가 — 비정형 데이터 연결</h4>
+
+<pre class="chat-input"><code>/search-optimization PDF 문서로 Cortex Search Service를 만들어줘</code></pre>
+
+<h4>2. Custom Tool 추가 — 외부 API 연동</h4>
+
+<pre class="chat-input"><code>/cortex-agent SHOPPING_AGENT에 Slack 알림 Custom Tool을 추가해줘</code></pre>
+
+<h4>3. Data Quality 모니터링</h4>
+
+<pre class="chat-input"><code>/data-quality ORDERS 테이블에 freshness와 row count DMF를 설정해줘</code></pre>
+
+<h4>4. Streamlit 앱 구축</h4>
+
+<pre class="chat-input"><code>/developing-with-streamlit SHOPPING_SV를 활용한 매출 대시보드를 만들어줘</code></pre>
+
+<hr>
+
+<h2>부록: CoCo in Snowsight 주요 스킬 목록</h2>
+
+<p>채팅창에서 <code>/스킬명</code>으로 호출할 수 있는 주요 번들 스킬들입니다:</p>
+
+<ul>
+  <li><code>/sql-author</code> — SQL 작성, 실행, 테이블 탐색, 결과 분석</li>
+  <li><code>/semantic-view</code> — Semantic View 생성, 수정, Verified Query 추가</li>
+  <li><code>/cortex-agent</code> — Cortex Agent 생성, 편집, 테스트, 버전 관리</li>
+  <li><code>/snowflake-notebooks</code> — 분석 노트북 생성 및 셀 편집</li>
+  <li><code>/developing-with-streamlit</code> — Streamlit 앱 스캐폴딩 및 배포</li>
+  <li><code>/data-quality</code> — 데이터 품질 모니터링 (DMF) 설정</li>
+  <li><code>/search-optimization</code> — Cortex Search Service 구축</li>
+  <li><code>/dynamic-tables</code> — Dynamic Table 파이프라인 생성 및 관리</li>
+</ul>
+
+<blockquote class="important">
+<strong>🎓 Happy Learning with Snowflake Cortex AI!</strong><br><br>
+CoCo in Snowsight 하나로 Snowflake AI 전체 스택을 경험하셨습니다. 설치도, 터미널도, PAT도 없이 — 브라우저 하나로 데이터에서 인사이트까지, 그리고 개발 생산성 향상까지 모든 것이 자연어 한 마디로 가능합니다.<br><br>
+더 많은 스킬과 활용법은 공식 문서(<a href="https://docs.snowflake.com/en/user-guide/cortex-code/bundled-skills">docs.snowflake.com/en/user-guide/cortex-code/bundled-skills</a>)를 참고하세요.
+</blockquote>
+
+<p style="margin-top: 48px; color: #6b6b6b; font-size: 14px;">
+  <strong>Tags:</strong> Snowflake · Cortex Code · Snowflake AI · CoCo in Snowsight · Semantic View · Cortex Agent · CoWork
+</p>
+
+</body>
+</html>

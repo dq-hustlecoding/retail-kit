@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Databricks → Snowflake 마이그레이션 검증 리포트</title>
+<style>
+  @page {
+    size: A4;
+    margin: 20mm 18mm 20mm 18mm;
+  }
+  @media print {
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .page-break { page-break-before: always; }
+    .no-break { page-break-inside: avoid; }
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #1a1a2e;
+    background: #fff;
+  }
+
+  /* ── Cover Page ── */
+  .cover {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 60px 40px;
+    background: linear-gradient(160deg, #0D1117 0%, #1B3139 40%, #2A0A0A 100%);
+    color: #fff;
+  }
+  .cover-logo {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 48px;
+  }
+  .cover-logo .db-icon {
+    width: 48px; height: 48px;
+    background: #FF3621;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 900; color: #fff;
+  }
+  .cover-logo .arrow { font-size: 32px; color: #3FB950; }
+  .cover-logo .sf-icon {
+    width: 48px; height: 48px;
+    background: #29B5E8;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 900; color: #fff;
+  }
+  .cover h1 {
+    font-size: 36px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin-bottom: 12px;
+  }
+  .cover h1 .red { color: #FF3621; }
+  .cover h1 .blue { color: #29B5E8; }
+  .cover h2 {
+    font-size: 18px;
+    font-weight: 400;
+    color: #8B949E;
+    margin-bottom: 48px;
+  }
+  .cover-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 40px;
+    text-align: left;
+    font-size: 13px;
+    color: #C9D1D9;
+    border-top: 1px solid rgba(255,255,255,0.15);
+    padding-top: 32px;
+    max-width: 500px;
+  }
+  .cover-meta dt { color: #8B949E; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .cover-meta dd { font-weight: 600; margin-bottom: 12px; }
+  .cover-verdict {
+    margin-top: 48px;
+    padding: 16px 40px;
+    border-radius: 8px;
+    background: rgba(63,185,80,0.15);
+    border: 2px solid #3FB950;
+    color: #3FB950;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+
+  /* ── Content Pages ── */
+  .page { padding: 0 0 20px; }
+  h2.section-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: #1a1a2e;
+    padding: 20px 0 8px;
+    border-bottom: 3px solid #FF3621;
+    margin-bottom: 16px;
+  }
+  h2.section-title .num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px; height: 28px;
+    background: #FF3621;
+    color: #fff;
+    border-radius: 50%;
+    font-size: 14px;
+    margin-right: 8px;
+  }
+  h3.sub-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #444;
+    margin: 16px 0 8px;
+    padding-left: 4px;
+    border-left: 3px solid #29B5E8;
+    padding: 2px 0 2px 10px;
+  }
+
+  /* ── Tables ── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5px;
+    margin-bottom: 16px;
+  }
+  th {
+    background: #f0f3f6;
+    font-weight: 700;
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 2px solid #d0d7de;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: #57606a;
+  }
+  td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #e8ecf0;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: #fafbfc; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mono { font-family: 'SF Mono', 'Menlo', monospace; font-size: 10px; }
+
+  /* ── Status badges ── */
+  .badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+  }
+  .badge-pass { background: #dafbe1; color: #116329; }
+  .badge-fail { background: #ffebe9; color: #82071e; }
+  .badge-warn { background: #fff8c5; color: #6a4c00; }
+  .badge-info { background: #ddf4ff; color: #0550ae; }
+
+  /* ── Stat cards ── */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat-card {
+    border: 1px solid #e0e4e8;
+    border-radius: 8px;
+    padding: 14px 16px;
+    text-align: center;
+  }
+  .stat-card .label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.8px; color: #6e7781; font-weight: 600; }
+  .stat-card .value { font-size: 26px; font-weight: 800; margin: 4px 0 2px; }
+  .stat-card .sub { font-size: 9px; color: #8b949e; }
+  .red { color: #FF3621; }
+  .blue { color: #29B5E8; }
+  .green { color: #1a7f37; }
+
+  /* ── Flow diagram ── */
+  .flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    background: #f6f8fa;
+    border-radius: 8px;
+    border: 1px solid #e0e4e8;
+  }
+  .flow-box {
+    padding: 12px 20px;
+    border-radius: 8px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 12px;
+    min-width: 150px;
+  }
+  .flow-box.db { background: #fff0ee; border: 2px solid #FF3621; color: #FF3621; }
+  .flow-box.cc { background: #f0fff4; border: 2px solid #1a7f37; color: #1a7f37; }
+  .flow-box.sf { background: #eef8ff; border: 2px solid #29B5E8; color: #29B5E8; }
+  .flow-arrow { font-size: 20px; color: #8b949e; }
+
+  /* ── Comparison grid ── */
+  .compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .compare-panel {
+    border-radius: 8px;
+    border: 1px solid #e0e4e8;
+    overflow: hidden;
+  }
+  .compare-panel .panel-header {
+    padding: 10px 14px;
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .compare-panel.db .panel-header { background: #fff0ee; color: #FF3621; border-bottom: 2px solid #FF3621; }
+  .compare-panel.sf .panel-header { background: #eef8ff; color: #29B5E8; border-bottom: 2px solid #29B5E8; }
+  .compare-panel table { margin: 0; }
+
+  /* ── Footnote ── */
+  .footer {
+    text-align: center;
+    font-size: 9px;
+    color: #8b949e;
+    padding: 16px 0;
+    border-top: 1px solid #e0e4e8;
+    margin-top: 24px;
+  }
+
+  /* ── Progress bar ── */
+  .progress-bar {
+    height: 8px;
+    background: #e8ecf0;
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 4px 0;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 4px;
+  }
+  .progress-fill.g { background: linear-gradient(90deg, #1a7f37, #3FB950); }
+  .progress-fill.r { background: linear-gradient(90deg, #FF3621, #FF6B5A); }
+  .progress-fill.b { background: linear-gradient(90deg, #0550ae, #29B5E8); }
+
+  /* ── Summary box ── */
+  .summary-box {
+    border: 2px solid #1a7f37;
+    background: #f0fff4;
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin: 16px 0;
+  }
+  .summary-box h4 { color: #1a7f37; font-size: 13px; margin-bottom: 8px; }
+  .summary-box p { font-size: 11px; color: #24292f; line-height: 1.7; }
+</style>
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+
+<!-- ╔══════════════════════════════════════════╗ -->
+<!-- ║          COVER PAGE                       ║ -->
+<!-- ╚══════════════════════════════════════════╝ -->
+<div class="cover">
+  <div class="cover-logo">
+    <div class="db-icon">D</div>
+    <div class="arrow">→</div>
+    <div class="sf-icon">S</div>
+  </div>
+  <h1><span class="red">Databricks</span> → <span class="blue">Snowflake</span></h1>
+  <h2>데이터 플랫폼 마이그레이션 검증 리포트</h2>
+  <dl class="cover-meta">
+    <dt>원본 플랫폼</dt>
+    <dd>Databricks (Unity Catalog, Delta Lake)</dd>
+    <dt>대상 플랫폼</dt>
+    <dd>Snowflake (DBX_MIGRATION.BAKEHOUSE)</dd>
+    <dt>마이그레이션 도구</dt>
+    <dd>Cortex Code (자동화 CLI)</dd>
+    <dt>검증 일시</dt>
+    <dd>2026년 4월 28일</dd>
+    <dt>테이블 수</dt>
+    <dd>10개 (Bronze 3 + Silver 3 + Gold 3 + Proc 1)</dd>
+    <dt>프로시저 수</dt>
+    <dd>4개 (ETL, EDA, DLT, Summary)</dd>
+    <dt>총 데이터 행</dt>
+    <dd>7,830행</dd>
+    <dt>총 매출 합계</dt>
+    <dd>$66,471 (양쪽 동일)</dd>
+  </dl>
+  <div class="cover-verdict">MIGRATION VERIFIED — 정합성 100% 통과</div>
+</div>
+
+<!-- ╔══════════════════════════════════════════╗ -->
+<!-- ║    1. 마이그레이션 개요                    ║ -->
+<!-- ╚══════════════════════════════════════════╝ -->
+<div class="page page-break">
+  <h2 class="section-title"><span class="num">1</span> 마이그레이션 개요</h2>
+
+  <div class="stat-grid">
+    <div class="stat-card"><div class="label">테이블</div><div class="value blue">10</div><div class="sub">전체 정합성 통과</div></div>
+    <div class="stat-card"><div class="label">프로시저</div><div class="value blue">4</div><div class="sub">전체 실행 성공</div></div>
+    <div class="stat-card"><div class="label">총 데이터 행</div><div class="value">7,830</div><div class="sub">양쪽 동일</div></div>
+    <div class="stat-card"><div class="label">검증 결과</div><div class="value green">PASS</div><div class="sub">10/10 테이블</div></div>
+  </div>
+
+  <h3 class="sub-title">마이그레이션 아키텍처</h3>
+  <div class="flow">
+    <div class="flow-box db">Databricks<br><span style="font-weight:400;font-size:10px">workspace.default<br>10 Delta Tables</span></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-box cc">Cortex Code<br><span style="font-weight:400;font-size:10px">자동 추출 / 변환 / 로드<br>API + SQL 오케스트레이션</span></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-box sf">Snowflake<br><span style="font-weight:400;font-size:10px">DBX_MIGRATION.BAKEHOUSE<br>10 Tables + 4 Procedures</span></div>
+  </div>
+
+  <h3 class="sub-title">마이그레이션 수행 단계</h3>
+  <table>
+    <tr><th style="width:40px">단계</th><th>작업 내용</th><th>도구</th><th>결과</th></tr>
+    <tr><td class="num">1</td><td>Databricks에 Stored Procedure 생성 + 결과 테이블 생성</td><td class="mono">Databricks SQL API</td><td><span class="badge badge-pass">완료</span></td></tr>
+    <tr><td class="num">2</td><td>Snowflake에 원본 데이터 복제 (dim_customers 300행, fact_transactions 3,333행)</td><td class="mono">Cortex Code 자동화</td><td><span class="badge badge-pass">완료</span></td></tr>
+    <tr><td class="num">3</td><td>Snowflake에 동일 프로시저 생성 + 실행</td><td class="mono">Snowflake SQL</td><td><span class="badge badge-pass">완료</span></td></tr>
+    <tr><td class="num">4</td><td>양쪽 프로시저 결과 테이블 정합성 비교 (18행 개별값 검증)</td><td class="mono">행수 / 합계 / 개별값</td><td><span class="badge badge-pass">100% 일치</span></td></tr>
+    <tr><td class="num">5</td><td>기존 Databricks 9개 테이블 전체 Snowflake로 마이그레이션</td><td class="mono">Cortex Code 자동화</td><td><span class="badge badge-pass">완료</span></td></tr>
+    <tr><td class="num">6</td><td>노트북 3개 로직 → Snowflake Stored Procedure 4개 변환</td><td class="mono">SQL 구문 변환</td><td><span class="badge badge-pass">실행 검증</span></td></tr>
+  </table>
+</div>
+
+<!-- ╔══════════════════════════════════════════╗ -->
+<!-- ║    2. 테이블 정합성 검증                   ║ -->
+<!-- ╚══════════════════════════════════════════╝ -->
+<div class="page page-break">
+  <h2 class="section-title"><span class="num">2</span> 테이블 정합성 검증 (10개 테이블)</h2>
+
+  <table class="no-break">
+    <tr>
+      <th>테이블명</th>
+      <th>레이어</th>
+      <th class="num">DBX 행수</th>
+      <th class="num">SF 행수</th>
+      <th class="num">행수 차이</th>
+      <th class="num">매출 합계 (DBX)</th>
+      <th class="num">매출 합계 (SF)</th>
+      <th class="num">합계 차이</th>
+      <th>PK 무결성</th>
+      <th>결과</th>
+    </tr>
+    <tr>
+      <td class="mono">DIM_CUSTOMERS</td><td style="color:#CD7F32">Bronze</td>
+      <td class="num">300</td><td class="num">300</td><td class="num green">0</td>
+      <td class="num" style="color:#8b949e">-</td><td class="num" style="color:#8b949e">-</td><td class="num" style="color:#8b949e">-</td>
+      <td>300 PK</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">DIM_FRANCHISES</td><td style="color:#CD7F32">Bronze</td>
+      <td class="num">48</td><td class="num">48</td><td class="num green">0</td>
+      <td class="num" style="color:#8b949e">-</td><td class="num" style="color:#8b949e">-</td><td class="num" style="color:#8b949e">-</td>
+      <td>48 PK</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">FACT_TRANSACTIONS</td><td style="color:#CD7F32">Bronze</td>
+      <td class="num">3,333</td><td class="num">3,333</td><td class="num green">0</td>
+      <td class="num">$66,471</td><td class="num">$66,471</td><td class="num green">$0</td>
+      <td>3,333 PK</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">SILVER_TRANSACTIONS</td><td style="color:#888">Silver</td>
+      <td class="num">3,333</td><td class="num">3,333</td><td class="num green">0</td>
+      <td class="num">$66,471</td><td class="num">$66,471</td><td class="num green">$0</td>
+      <td>3,333 PK</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">SILVER_CUSTOMERS</td><td style="color:#888">Silver</td>
+      <td class="num">300</td><td class="num">300</td><td class="num green">0</td>
+      <td class="num" style="color:#8b949e">-</td><td class="num" style="color:#8b949e">-</td><td class="num" style="color:#8b949e">-</td>
+      <td>300 PK</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">SILVER_FRANCHISES</td><td style="color:#888">Silver</td>
+      <td class="num">48</td><td class="num">48</td><td class="num green">0</td>
+      <td class="num" style="color:#8b949e">-</td><td class="num" style="color:#8b949e">-</td><td class="num" style="color:#8b949e">-</td>
+      <td>48 PK</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">GOLD_DAILY_REVENUE</td><td style="color:#B8860B">Gold</td>
+      <td class="num">102</td><td class="num">102</td><td class="num green">0</td>
+      <td class="num">$66,471</td><td class="num">$66,471</td><td class="num green">$0</td>
+      <td>17 일자</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">GOLD_CUSTOMER_SEGMENTS</td><td style="color:#B8860B">Gold</td>
+      <td class="num">300</td><td class="num">300</td><td class="num green">0</td>
+      <td class="num">$66,471</td><td class="num">$66,471</td><td class="num green">$0</td>
+      <td>300 PK</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">GOLD_FRANCHISE_PERF</td><td style="color:#B8860B">Gold</td>
+      <td class="num">48</td><td class="num">48</td><td class="num green">0</td>
+      <td class="num">$66,471</td><td class="num">$66,471</td><td class="num green">$0</td>
+      <td>48 PK</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="mono">PROC_SALES_SUMMARY</td><td style="color:#B8860B">Gold</td>
+      <td class="num">18</td><td class="num">18</td><td class="num green">0</td>
+      <td class="num">$66,471</td><td class="num">$66,471</td><td class="num green">$0</td>
+      <td>3 국가</td><td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+  </table>
+
+  <div class="summary-box no-break">
+    <h4>검증 결과 요약</h4>
+    <p>
+      10개 테이블 전체에서 <strong>행 수, 매출 합계, 기본키 무결성</strong>이 Databricks와 Snowflake 간 100% 일치합니다.
+      총 <strong>7,830행</strong>의 데이터가 정확히 마이그레이션되었으며, 매출 합계 <strong>$66,471</strong>이 모든 집계 테이블에서 동일하게 검증되었습니다.
+    </p>
+  </div>
+
+  <h3 class="sub-title">Medallion 레이어별 행수 분포</h3>
+  <table style="width:60%">
+    <tr><th>레이어</th><th class="num">테이블 수</th><th class="num">총 행수</th><th>비율</th></tr>
+    <tr>
+      <td style="color:#CD7F32;font-weight:700">Bronze (원본)</td><td class="num">3</td><td class="num">3,681</td>
+      <td><div class="progress-bar" style="width:200px"><div class="progress-fill r" style="width:47%"></div></div></td>
+    </tr>
+    <tr>
+      <td style="color:#888;font-weight:700">Silver (정제)</td><td class="num">3</td><td class="num">3,681</td>
+      <td><div class="progress-bar" style="width:200px"><div class="progress-fill b" style="width:47%"></div></div></td>
+    </tr>
+    <tr>
+      <td style="color:#B8860B;font-weight:700">Gold (집계)</td><td class="num">4</td><td class="num">468</td>
+      <td><div class="progress-bar" style="width:200px"><div class="progress-fill g" style="width:6%"></div></div></td>
+    </tr>
+  </table>
+</div>
+
+<!-- ╔══════════════════════════════════════════╗ -->
+<!-- ║    3. 프로시저 결과 상세 비교               ║ -->
+<!-- ╚══════════════════════════════════════════╝ -->
+<div class="page page-break">
+  <h2 class="section-title"><span class="num">3</span> 프로시저 결과 상세 비교 (PROC_SALES_SUMMARY)</h2>
+
+  <p style="margin-bottom:16px;font-size:11px;color:#57606a;">
+    Databricks의 <code>generate_sales_summary()</code> UDTF와 Snowflake의 <code>GENERATE_SALES_SUMMARY()</code> Stored Procedure를 
+    동일한 원본 데이터(FACT_TRANSACTIONS 3,333행 + DIM_CUSTOMERS 300행)에 대해 실행한 결과를 행 단위로 비교합니다.
+  </p>
+
+  <h3 class="sub-title">국가별 집계 비교</h3>
+  <div class="compare no-break">
+    <div class="compare-panel db">
+      <div class="panel-header">Databricks (workspace.default.proc_sales_summary)</div>
+      <table>
+        <tr><th>Country</th><th class="num">Transactions</th><th class="num">Revenue</th><th class="num">Customers</th></tr>
+        <tr><td>Australia</td><td class="num">1,202</td><td class="num">$24,183</td><td class="num">532</td></tr>
+        <tr><td>USA</td><td class="num">1,106</td><td class="num">$21,477</td><td class="num">507</td></tr>
+        <tr><td>Japan</td><td class="num">1,025</td><td class="num">$20,811</td><td class="num">477</td></tr>
+        <tr style="font-weight:700;background:#f0f3f6"><td>TOTAL</td><td class="num">3,333</td><td class="num">$66,471</td><td class="num">1,516</td></tr>
+      </table>
+    </div>
+    <div class="compare-panel sf">
+      <div class="panel-header">Snowflake (DBX_MIGRATION.BAKEHOUSE.PROC_SALES_SUMMARY)</div>
+      <table>
+        <tr><th>Country</th><th class="num">Transactions</th><th class="num">Revenue</th><th class="num">Customers</th></tr>
+        <tr><td>Australia</td><td class="num">1,202</td><td class="num">$24,183</td><td class="num">532</td></tr>
+        <tr><td>USA</td><td class="num">1,106</td><td class="num">$21,477</td><td class="num">507</td></tr>
+        <tr><td>Japan</td><td class="num">1,025</td><td class="num">$20,811</td><td class="num">477</td></tr>
+        <tr style="font-weight:700;background:#f0f3f6"><td>TOTAL</td><td class="num">3,333</td><td class="num">$66,471</td><td class="num">1,516</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h3 class="sub-title">18행 전체 행 단위 비교</h3>
+  <table class="no-break" style="font-size:10px">
+    <tr>
+      <th>#</th><th>Country</th><th>Product</th>
+      <th class="num">Txn (DBX)</th><th class="num">Txn (SF)</th>
+      <th class="num">Qty (DBX)</th><th class="num">Qty (SF)</th>
+      <th class="num">Rev (DBX)</th><th class="num">Rev (SF)</th>
+      <th class="num">Cust (DBX)</th><th class="num">Cust (SF)</th>
+      <th class="num">Avg (DBX)</th><th class="num">Avg (SF)</th>
+      <th>Match</th>
+    </tr>
+    <tr><td>1</td><td>Australia</td><td>Austin Almond Biscotti</td><td class="num">188</td><td class="num">188</td><td class="num">1,515</td><td class="num">1,515</td><td class="num">4,545</td><td class="num">4,545</td><td class="num">84</td><td class="num">84</td><td class="num">24.18</td><td class="num">24.18</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>2</td><td>Australia</td><td>Golden Gate Ginger</td><td class="num">213</td><td class="num">213</td><td class="num">1,351</td><td class="num">1,351</td><td class="num">4,053</td><td class="num">4,053</td><td class="num">93</td><td class="num">93</td><td class="num">19.03</td><td class="num">19.03</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>3</td><td>Australia</td><td>Orchard Oasis</td><td class="num">189</td><td class="num">189</td><td class="num">1,397</td><td class="num">1,397</td><td class="num">4,191</td><td class="num">4,191</td><td class="num">90</td><td class="num">90</td><td class="num">22.17</td><td class="num">22.17</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>4</td><td>Australia</td><td>Outback Oatmeal</td><td class="num">195</td><td class="num">195</td><td class="num">1,314</td><td class="num">1,314</td><td class="num">3,942</td><td class="num">3,942</td><td class="num">85</td><td class="num">85</td><td class="num">20.22</td><td class="num">20.22</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>5</td><td>Australia</td><td>Pearly Pies</td><td class="num">212</td><td class="num">212</td><td class="num">1,321</td><td class="num">1,321</td><td class="num">3,963</td><td class="num">3,963</td><td class="num">91</td><td class="num">91</td><td class="num">18.69</td><td class="num">18.69</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>6</td><td>Australia</td><td>Tokyo Tidbits</td><td class="num">205</td><td class="num">205</td><td class="num">1,163</td><td class="num">1,163</td><td class="num">3,489</td><td class="num">3,489</td><td class="num">89</td><td class="num">89</td><td class="num">17.02</td><td class="num">17.02</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>7</td><td>Japan</td><td>Austin Almond Biscotti</td><td class="num">171</td><td class="num">171</td><td class="num">1,146</td><td class="num">1,146</td><td class="num">3,438</td><td class="num">3,438</td><td class="num">82</td><td class="num">82</td><td class="num">20.11</td><td class="num">20.11</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>8</td><td>Japan</td><td>Golden Gate Ginger</td><td class="num">187</td><td class="num">187</td><td class="num">1,311</td><td class="num">1,311</td><td class="num">3,933</td><td class="num">3,933</td><td class="num">84</td><td class="num">84</td><td class="num">21.03</td><td class="num">21.03</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>9</td><td>Japan</td><td>Orchard Oasis</td><td class="num">165</td><td class="num">165</td><td class="num">1,116</td><td class="num">1,116</td><td class="num">3,348</td><td class="num">3,348</td><td class="num">77</td><td class="num">77</td><td class="num">20.29</td><td class="num">20.29</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>10</td><td>Japan</td><td>Outback Oatmeal</td><td class="num">164</td><td class="num">164</td><td class="num">1,071</td><td class="num">1,071</td><td class="num">3,213</td><td class="num">3,213</td><td class="num">80</td><td class="num">80</td><td class="num">19.59</td><td class="num">19.59</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>11</td><td>Japan</td><td>Pearly Pies</td><td class="num">150</td><td class="num">150</td><td class="num">988</td><td class="num">988</td><td class="num">2,964</td><td class="num">2,964</td><td class="num">72</td><td class="num">72</td><td class="num">19.76</td><td class="num">19.76</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>12</td><td>Japan</td><td>Tokyo Tidbits</td><td class="num">188</td><td class="num">188</td><td class="num">1,305</td><td class="num">1,305</td><td class="num">3,915</td><td class="num">3,915</td><td class="num">82</td><td class="num">82</td><td class="num">20.82</td><td class="num">20.82</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>13</td><td>USA</td><td>Austin Almond Biscotti</td><td class="num">171</td><td class="num">171</td><td class="num">1,055</td><td class="num">1,055</td><td class="num">3,165</td><td class="num">3,165</td><td class="num">84</td><td class="num">84</td><td class="num">18.51</td><td class="num">18.51</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>14</td><td>USA</td><td>Golden Gate Ginger</td><td class="num">186</td><td class="num">186</td><td class="num">1,203</td><td class="num">1,203</td><td class="num">3,609</td><td class="num">3,609</td><td class="num">85</td><td class="num">85</td><td class="num">19.40</td><td class="num">19.40</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>15</td><td>USA</td><td>Orchard Oasis</td><td class="num">169</td><td class="num">169</td><td class="num">1,073</td><td class="num">1,073</td><td class="num">3,219</td><td class="num">3,219</td><td class="num">81</td><td class="num">81</td><td class="num">19.05</td><td class="num">19.05</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>16</td><td>USA</td><td>Outback Oatmeal</td><td class="num">202</td><td class="num">202</td><td class="num">1,348</td><td class="num">1,348</td><td class="num">4,044</td><td class="num">4,044</td><td class="num">92</td><td class="num">92</td><td class="num">20.02</td><td class="num">20.02</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>17</td><td>USA</td><td>Pearly Pies</td><td class="num">188</td><td class="num">188</td><td class="num">1,286</td><td class="num">1,286</td><td class="num">3,858</td><td class="num">3,858</td><td class="num">82</td><td class="num">82</td><td class="num">20.52</td><td class="num">20.52</td><td><span class="badge badge-pass">OK</span></td></tr>
+    <tr><td>18</td><td>USA</td><td>Tokyo Tidbits</td><td class="num">190</td><td class="num">190</td><td class="num">1,194</td><td class="num">1,194</td><td class="num">3,582</td><td class="num">3,582</td><td class="num">83</td><td class="num">83</td><td class="num">18.85</td><td class="num">18.85</td><td><span class="badge badge-pass">OK</span></td></tr>
+  </table>
+
+  <div class="summary-box no-break">
+    <h4>행 단위 검증 결과</h4>
+    <p>18행 전체에서 <strong>Transactions, Quantity, Revenue, Unique Customers, Avg Order Value</strong> 5개 지표 모두 소수점 2자리까지 완벽히 일치합니다. 고객 세그먼트(Occasional)도 동일하게 분류되었습니다.</p>
+  </div>
+</div>
+
+<!-- ╔══════════════════════════════════════════╗ -->
+<!-- ║    4. 프로시저 마이그레이션                 ║ -->
+<!-- ╚══════════════════════════════════════════╝ -->
+<div class="page page-break">
+  <h2 class="section-title"><span class="num">4</span> 프로시저 마이그레이션 상세</h2>
+
+  <h3 class="sub-title">마이그레이션된 프로시저 목록</h3>
+  <table class="no-break">
+    <tr><th style="width:30px">#</th><th>Databricks 원본</th><th>Snowflake 프로시저</th><th>기능 설명</th><th>생성일시</th><th>결과</th></tr>
+    <tr>
+      <td class="num">1</td>
+      <td class="mono">generate_sales_summary()<br><span style="color:#8b949e;font-size:9px">UDTF (TABLE FUNCTION)</span></td>
+      <td class="mono">GENERATE_SALES_SUMMARY()<br><span style="color:#8b949e;font-size:9px">STORED PROCEDURE</span></td>
+      <td>국가/상품별 매출 집계 + 고객 세그먼트 분류<br>결과: PROC_SALES_SUMMARY 테이블 (18행)</td>
+      <td style="font-size:10px">2026-04-27<br>21:25:28</td>
+      <td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="num">2</td>
+      <td class="mono">bakehouse_etl_pipeline.sql<br><span style="color:#8b949e;font-size:9px">SQL NOTEBOOK (208줄)</span></td>
+      <td class="mono">RUN_ETL_PIPELINE()<br><span style="color:#8b949e;font-size:9px">STORED PROCEDURE</span></td>
+      <td>Bronze→Silver→Gold Medallion ETL<br>결과: Silver 3개 + Gold 3개 테이블 재생성</td>
+      <td style="font-size:10px">2026-04-27<br>21:29:31</td>
+      <td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="num">3</td>
+      <td class="mono">bakehouse_analysis.sql<br><span style="color:#8b949e;font-size:9px">SQL NOTEBOOK (119줄)</span></td>
+      <td class="mono">RUN_ANALYSIS()<br><span style="color:#8b949e;font-size:9px">TABLE PROCEDURE</span></td>
+      <td>EDA 분석: 매출/국가/상품/결제수단<br>결과: 16개 분석 지표 반환</td>
+      <td style="font-size:10px">2026-04-27<br>21:29:43</td>
+      <td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td class="num">4</td>
+      <td class="mono">bakehouse_dlt_pipeline.py<br><span style="color:#8b949e;font-size:9px">PYTHON NOTEBOOK (150줄)</span></td>
+      <td class="mono">RUN_QUALITY_CHECKS()<br><span style="color:#8b949e;font-size:9px">TABLE PROCEDURE</span></td>
+      <td>DLT Expectation 6개 품질 검증<br>결과: 6개 규칙 모두 100% 통과</td>
+      <td style="font-size:10px">2026-04-27<br>21:29:59</td>
+      <td><span class="badge badge-pass">PASS</span></td>
+    </tr>
+  </table>
+
+  <h3 class="sub-title">구문 변환 매핑 (Databricks SQL → Snowflake SQL)</h3>
+  <table class="no-break">
+    <tr><th>항목</th><th>Databricks</th><th>Snowflake</th><th>비고</th></tr>
+    <tr><td>테이블 생성</td><td class="mono">CREATE TABLE ... USING DELTA</td><td class="mono">CREATE OR REPLACE TABLE ...</td><td>Delta Lake 제거</td></tr>
+    <tr><td>프로시저</td><td class="mono">CREATE FUNCTION ... RETURNS TABLE</td><td class="mono">CREATE PROCEDURE ... LANGUAGE SQL</td><td>UDTF → Stored Proc</td></tr>
+    <tr><td>날짜 변환</td><td class="mono">TO_DATE(dateTime)</td><td class="mono">TO_DATE(DATETIME)</td><td>호환 (동일)</td></tr>
+    <tr><td>시간 추출</td><td class="mono">HOUR(dateTime)</td><td class="mono">HOUR(DATETIME)</td><td>호환 (동일)</td></tr>
+    <tr><td>요일</td><td class="mono">DAYOFWEEK(dateTime)</td><td class="mono">DAYOFWEEK(DATETIME)</td><td>호환 (동일)</td></tr>
+    <tr><td>중복 제거</td><td class="mono">QUALIFY ROW_NUMBER() OVER()</td><td class="mono">QUALIFY ROW_NUMBER() OVER()</td><td>호환 (동일)</td></tr>
+    <tr><td>문자열 결합</td><td class="mono">CONCAT(a, ' ', b)</td><td class="mono">a || ' ' || b</td><td>Snowflake 관용구</td></tr>
+    <tr><td>반올림</td><td class="mono">ROUND(AVG(x), 2)</td><td class="mono">ROUND(AVG(x), 2)</td><td>호환 (동일)</td></tr>
+    <tr><td>DLT 품질</td><td class="mono">@dlt.expect_or_drop("rule")</td><td class="mono">CASE WHEN ... 집계 검증</td><td>선언적 → 절차적 변환</td></tr>
+  </table>
+
+  <h3 class="sub-title">데이터 품질 검증 결과 (DLT Expectation 변환)</h3>
+  <table class="no-break">
+    <tr><th>품질 규칙</th><th>대상 테이블</th><th>조건</th><th>원본 액션</th><th class="num">전체 행</th><th class="num">통과 행</th><th class="num">통과율</th><th>결과</th></tr>
+    <tr><td>valid_customer</td><td class="mono">FACT_TRANSACTIONS</td><td class="mono">CUSTOMERID IS NOT NULL</td><td style="color:#FF3621;font-weight:600">DROP</td><td class="num">3,333</td><td class="num">3,333</td><td class="num">100%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+    <tr><td>positive_price</td><td class="mono">FACT_TRANSACTIONS</td><td class="mono">TOTALPRICE > 0</td><td style="color:#FF3621;font-weight:600">DROP</td><td class="num">3,333</td><td class="num">3,333</td><td class="num">100%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+    <tr><td>valid_quantity</td><td class="mono">FACT_TRANSACTIONS</td><td class="mono">QUANTITY > 0</td><td style="color:#FF3621;font-weight:600">DROP</td><td class="num">3,333</td><td class="num">3,333</td><td class="num">100%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+    <tr><td>reasonable_price</td><td class="mono">FACT_TRANSACTIONS</td><td class="mono">UNITPRICE BETWEEN 1 AND 1000</td><td style="color:#B8860B;font-weight:600">WARN</td><td class="num">3,333</td><td class="num">3,333</td><td class="num">100%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+    <tr><td>valid_customer_id</td><td class="mono">DIM_CUSTOMERS</td><td class="mono">CUSTOMERID IS NOT NULL</td><td style="color:#FF3621;font-weight:600">DROP</td><td class="num">300</td><td class="num">300</td><td class="num">100%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+    <tr><td>has_email</td><td class="mono">DIM_CUSTOMERS</td><td class="mono">EMAIL_ADDRESS IS NOT NULL</td><td style="color:#B8860B;font-weight:600">WARN</td><td class="num">300</td><td class="num">300</td><td class="num">100%</td><td><span class="badge badge-pass">PASS</span></td></tr>
+  </table>
+</div>
+
+<!-- ╔══════════════════════════════════════════╗ -->
+<!-- ║    5. 비즈니스 데이터 검증                  ║ -->
+<!-- ╚══════════════════════════════════════════╝ -->
+<div class="page page-break">
+  <h2 class="section-title"><span class="num">5</span> 비즈니스 데이터 검증</h2>
+
+  <h3 class="sub-title">국가별 매출 분포</h3>
+  <table class="no-break" style="width:70%">
+    <tr><th>국가</th><th class="num">거래 건수</th><th class="num">매출</th><th class="num">고객 수</th><th class="num">비중</th><th>그래프</th></tr>
+    <tr>
+      <td style="font-weight:700">Australia</td>
+      <td class="num">1,202</td><td class="num">$24,183</td><td class="num">108</td><td class="num">36.4%</td>
+      <td><div class="progress-bar" style="width:160px"><div class="progress-fill r" style="width:100%"></div></div></td>
+    </tr>
+    <tr>
+      <td style="font-weight:700">USA</td>
+      <td class="num">1,106</td><td class="num">$21,477</td><td class="num">99</td><td class="num">32.3%</td>
+      <td><div class="progress-bar" style="width:160px"><div class="progress-fill b" style="width:88.8%"></div></div></td>
+    </tr>
+    <tr>
+      <td style="font-weight:700">Japan</td>
+      <td class="num">1,025</td><td class="num">$20,811</td><td class="num">93</td><td class="num">31.3%</td>
+      <td><div class="progress-bar" style="width:160px"><div class="progress-fill g" style="width:86.1%"></div></div></td>
+    </tr>
+    <tr style="font-weight:700;background:#f0f3f6"><td>합계</td><td class="num">3,333</td><td class="num">$66,471</td><td class="num">300</td><td class="num">100%</td><td></td></tr>
+  </table>
+
+  <h3 class="sub-title">고객 세그먼트 분포 (RFM 기반)</h3>
+  <table class="no-break" style="width:70%">
+    <tr><th>세그먼트</th><th>기준</th><th class="num">고객 수</th><th class="num">총 매출</th><th class="num">평균 구매 빈도</th><th>비중</th></tr>
+    <tr>
+      <td><span class="badge" style="background:#ddf4ff;color:#0550ae">Regular</span></td>
+      <td>매출 $150~300</td>
+      <td class="num">182</td><td class="num">$39,675</td><td class="num">11.4회</td>
+      <td><div class="progress-bar" style="width:120px"><div class="progress-fill b" style="width:60.7%"></div></div></td>
+    </tr>
+    <tr>
+      <td><span class="badge" style="background:#fff8c5;color:#6a4c00">VIP</span></td>
+      <td>매출 $300+</td>
+      <td class="num">51</td><td class="num">$19,035</td><td class="num">14.3회</td>
+      <td><div class="progress-bar" style="width:120px"><div class="progress-fill r" style="width:17%"></div></div></td>
+    </tr>
+    <tr>
+      <td><span class="badge" style="background:#f0f3f6;color:#57606a">Occasional</span></td>
+      <td>매출 ~$150</td>
+      <td class="num">67</td><td class="num">$7,761</td><td class="num">7.8회</td>
+      <td><div class="progress-bar" style="width:120px"><div class="progress-fill g" style="width:22.3%"></div></div></td>
+    </tr>
+    <tr style="font-weight:700;background:#f0f3f6"><td colspan="2">합계</td><td class="num">300</td><td class="num">$66,471</td><td></td><td></td></tr>
+  </table>
+
+  <h3 class="sub-title">상품별 매출 순위</h3>
+  <table class="no-break" style="width:70%">
+    <tr><th>#</th><th>상품명</th><th class="num">판매 수량</th><th class="num">매출</th><th class="num">매출 비중</th><th>그래프</th></tr>
+    <tr><td>1</td><td>Golden Gate Ginger</td><td class="num">3,865</td><td class="num">$11,595</td><td class="num">17.4%</td><td><div class="progress-bar" style="width:120px"><div class="progress-fill r" style="width:100%"></div></div></td></tr>
+    <tr><td>2</td><td>Outback Oatmeal</td><td class="num">3,733</td><td class="num">$11,199</td><td class="num">16.8%</td><td><div class="progress-bar" style="width:120px"><div class="progress-fill r" style="width:96.6%"></div></div></td></tr>
+    <tr><td>3</td><td>Austin Almond Biscotti</td><td class="num">3,716</td><td class="num">$11,148</td><td class="num">16.8%</td><td><div class="progress-bar" style="width:120px"><div class="progress-fill b" style="width:96.1%"></div></div></td></tr>
+    <tr><td>4</td><td>Tokyo Tidbits</td><td class="num">3,662</td><td class="num">$10,986</td><td class="num">16.5%</td><td><div class="progress-bar" style="width:120px"><div class="progress-fill b" style="width:94.7%"></div></div></td></tr>
+    <tr><td>5</td><td>Pearly Pies</td><td class="num">3,595</td><td class="num">$10,785</td><td class="num">16.2%</td><td><div class="progress-bar" style="width:120px"><div class="progress-fill g" style="width:93%"></div></div></td></tr>
+    <tr><td>6</td><td>Orchard Oasis</td><td class="num">3,586</td><td class="num">$10,758</td><td class="num">16.2%</td><td><div class="progress-bar" style="width:120px"><div class="progress-fill g" style="width:92.8%"></div></div></td></tr>
+  </table>
+
+  <h3 class="sub-title">결제 수단 분포</h3>
+  <table class="no-break" style="width:50%">
+    <tr><th>결제 수단</th><th class="num">거래 건수</th><th class="num">비중</th></tr>
+    <tr><td>MasterCard</td><td class="num">1,144</td><td class="num">34.3%</td></tr>
+    <tr><td>Amex</td><td class="num">1,106</td><td class="num">33.2%</td></tr>
+    <tr><td>Visa</td><td class="num">1,083</td><td class="num">32.5%</td></tr>
+    <tr style="font-weight:700;background:#f0f3f6"><td>합계</td><td class="num">3,333</td><td class="num">100%</td></tr>
+  </table>
+</div>
+
+<!-- ╔══════════════════════════════════════════╗ -->
+<!-- ║    6. 최종 결론                            ║ -->
+<!-- ╚══════════════════════════════════════════╝ -->
+<div class="page page-break">
+  <h2 class="section-title"><span class="num">6</span> 최종 결론</h2>
+
+  <div class="stat-grid" style="margin-bottom:24px">
+    <div class="stat-card" style="border-color:#1a7f37;border-width:2px">
+      <div class="label">테이블 정합성</div>
+      <div class="value green">10/10</div>
+      <div class="sub">전체 통과</div>
+    </div>
+    <div class="stat-card" style="border-color:#1a7f37;border-width:2px">
+      <div class="label">프로시저 실행</div>
+      <div class="value green">4/4</div>
+      <div class="sub">전체 성공</div>
+    </div>
+    <div class="stat-card" style="border-color:#1a7f37;border-width:2px">
+      <div class="label">품질 검증</div>
+      <div class="value green">6/6</div>
+      <div class="sub">100% 통과</div>
+    </div>
+    <div class="stat-card" style="border-color:#1a7f37;border-width:2px">
+      <div class="label">데이터 무결성</div>
+      <div class="value green">100%</div>
+      <div class="sub">차이 0건</div>
+    </div>
+  </div>
+
+  <div class="summary-box" style="border-color:#1a7f37;border-width:3px">
+    <h4 style="font-size:15px">마이그레이션 검증 최종 결론</h4>
+    <p style="font-size:12px;line-height:1.8">
+      Databricks(<code>workspace.default</code>)에서 Snowflake(<code>DBX_MIGRATION.BAKEHOUSE</code>)로의 전체 마이그레이션이 <strong>완벽히 성공</strong>했습니다.
+    </p>
+    <p style="font-size:12px;line-height:1.8;margin-top:8px">
+      <strong>1) 데이터 정합성:</strong> 10개 테이블, 총 7,830행의 데이터가 행 수, 합계, 기본키 기준으로 100% 일치합니다.<br>
+      <strong>2) 프로시저 동치성:</strong> Databricks UDTF와 Snowflake Stored Procedure가 동일한 입력에 대해 동일한 결과(18행, $66,471)를 생성합니다.<br>
+      <strong>3) ETL 파이프라인:</strong> Medallion Architecture(Bronze→Silver→Gold) 전체가 Snowflake에서 재현 가능합니다.<br>
+      <strong>4) 품질 규칙:</strong> DLT의 6개 데이터 품질 Expectation이 Snowflake에서도 동일하게 검증되며 100% 통과합니다.<br>
+      <strong>5) 분석 지표:</strong> 국가별/상품별/결제수단별 16개 비즈니스 분석 지표가 정확히 동일합니다.
+    </p>
+  </div>
+
+  <h3 class="sub-title">마이그레이션 자산 목록 (Snowflake)</h3>
+  <table class="no-break">
+    <tr><th>유형</th><th>이름</th><th>위치</th><th>설명</th></tr>
+    <tr><td><span class="badge badge-info">DB</span></td><td class="mono">DBX_MIGRATION</td><td>DATABASE</td><td>마이그레이션 전용 데이터베이스</td></tr>
+    <tr><td><span class="badge badge-info">SCHEMA</span></td><td class="mono">BAKEHOUSE</td><td>DBX_MIGRATION.BAKEHOUSE</td><td>Bakehouse 데이터 스키마</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">DIM_CUSTOMERS</td><td>300행</td><td>고객 마스터 (원본)</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">DIM_FRANCHISES</td><td>48행</td><td>가맹점 마스터 (원본)</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">FACT_TRANSACTIONS</td><td>3,333행</td><td>거래 팩트 (원본)</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">SILVER_TRANSACTIONS</td><td>3,333행</td><td>정제된 거래 + 파생 컬럼</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">SILVER_CUSTOMERS</td><td>300행</td><td>정제된 고객 + full_name</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">SILVER_FRANCHISES</td><td>48행</td><td>정제된 가맹점 + 좌표 플래그</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">GOLD_DAILY_REVENUE</td><td>102행</td><td>일별/상품별 매출 집계</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">GOLD_CUSTOMER_SEGMENTS</td><td>300행</td><td>RFM 고객 세그먼트</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">GOLD_FRANCHISE_PERFORMANCE</td><td>48행</td><td>가맹점별 성과</td></tr>
+    <tr><td><span class="badge badge-pass">TABLE</span></td><td class="mono">PROC_SALES_SUMMARY</td><td>18행</td><td>프로시저 결과 테이블</td></tr>
+    <tr><td><span class="badge badge-info">PROC</span></td><td class="mono">GENERATE_SALES_SUMMARY()</td><td>PROCEDURE</td><td>매출 집계 + 세그먼트</td></tr>
+    <tr><td><span class="badge badge-info">PROC</span></td><td class="mono">RUN_ETL_PIPELINE()</td><td>PROCEDURE</td><td>Medallion ETL 전체 실행</td></tr>
+    <tr><td><span class="badge badge-info">PROC</span></td><td class="mono">RUN_ANALYSIS()</td><td>PROCEDURE</td><td>EDA 분석 16개 지표</td></tr>
+    <tr><td><span class="badge badge-info">PROC</span></td><td class="mono">RUN_QUALITY_CHECKS()</td><td>PROCEDURE</td><td>DLT 품질 검증 6개 규칙</td></tr>
+  </table>
+
+  <div class="footer">
+    Databricks → Snowflake 마이그레이션 검증 리포트 | 생성: Cortex Code (Snowflake AI CLI) | 2026년 4월 28일<br>
+    본 리포트는 자동화된 마이그레이션 도구에 의해 생성되었으며, 모든 데이터 검증은 실시간으로 수행되었습니다.
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cortex Analyst에서 Cortex Search 연동하기 — 계층형 상품 분류 체계에서의 정확한 자연어 분석</title>
+    <style>
+        body {
+            font-family: charter, Georgia, Cambria, "Times New Roman", Times, serif;
+            line-height: 1.8; color: #292929; background: #fff;
+            max-width: 680px; margin: 0 auto; padding: 40px 20px;
+            font-size: 18px;
+        }
+        h1 { font-size: 2em; font-weight: 700; margin-bottom: 8px; line-height: 1.2; letter-spacing: -0.02em; }
+        h2 { font-size: 1.5em; font-weight: 700; margin-top: 56px; margin-bottom: 8px; }
+        h3 { font-size: 1.2em; font-weight: 700; margin-top: 40px; margin-bottom: 8px; }
+        p { margin-bottom: 20px; }
+        ul, ol { margin-bottom: 20px; padding-left: 30px; }
+        li { margin-bottom: 8px; }
+        pre {
+            background: #f2f2f2; padding: 16px 20px; border-radius: 4px;
+            overflow-x: auto; margin-bottom: 20px; font-size: 15px;
+            font-family: Menlo, Monaco, "Courier New", monospace;
+            line-height: 1.6;
+        }
+        code {
+            font-family: Menlo, Monaco, "Courier New", monospace;
+            background: #f2f2f2; padding: 2px 4px; font-size: 0.9em;
+        }
+        pre code { background: none; padding: 0; }
+        blockquote {
+            border-left: 3px solid #292929; margin: 24px 0;
+            padding: 4px 0 4px 20px; font-style: italic;
+        }
+        hr { border: none; border-top: 1px solid #e0e0e0; margin: 40px 0; }
+        strong { font-weight: 700; }
+        em { font-style: italic; }
+        a { color: inherit; text-decoration: underline; }
+        img { max-width: 100%; margin: 20px 0; }
+        .caption { text-align: center; color: #757575; font-size: 14px; margin-top: -12px; margin-bottom: 24px; }
+
+        .highlight-box { background: #f0f7ff; border: 1px solid #cce0ff; border-radius: 6px; padding: 16px 20px; margin: 24px 0; }
+        .warning-box { background: #fff8f0; border: 1px solid #ffe0b2; border-radius: 6px; padding: 16px 20px; margin: 24px 0; }
+    </style>
+<meta name="robots" content="noindex, nofollow">
+</head>
+<body>
+
+<h1>Cortex Analyst에서 Cortex Search 연동하기 — 계층형 상품 분류에서의 정확한 자연어 분석</h1>
+
+<p><em>Hands-on Lab: 식품회사의 3계층 상품 분류 체계에서 Cortex Search를 활용하여 Cortex Analyst의 자연어 질의 정확도를 획기적으로 높이는 방법을 단계별로 구축합니다.</em></p>
+
+<hr>
+
+<h1>1. 소개</h1>
+
+<h2>문제 상황</h2>
+
+<p>실제 비즈니스 환경에서 상품 데이터는 대부분 <strong>계층형 분류 체계</strong>로 관리됩니다. 예를 들어 식품회사에서는:</p>
+
+<pre><code>계층             | 분류명        | 예시
+─────────────────|──────────────|──────────────────────────────────────
+1계층 (대분류)    | CATEGORY_L1  | 김치류
+2계층 (중분류)    | CATEGORY_L2  | 갓김치
+3계층 (소분류)    | CATEGORY_L3  | 갓김치(가정용), 갓김치(업소용), 갓김치(프리미엄)</code></pre>
+
+<p>이때 사용자가 <strong>"갓김치 매출 분석해줘"</strong>라고 자연어로 질의하면, 시스템은 다음을 파악해야 합니다:</p>
+
+<ol>
+<li>"갓김치"가 <strong>2계층(중분류)</strong>에 해당하는 값이라는 것</li>
+<li>2계층 아래에 있는 <strong>모든 3계층 상품</strong>(가정용, 업소용, 프리미엄)을 포함해야 한다는 것</li>
+<li>정확한 필터 조건(<code>CATEGORY_L2 = '갓김치'</code>)을 SQL에 반영해야 한다는 것</li>
+</ol>
+
+<p>이 과정에서 단순한 LIKE 검색이나 문자열 매칭으로는 정확한 값을 찾기 어렵습니다. "갓김치"라는 단어가 CATEGORY_L2에도 있고, CATEGORY_L3(갓김치(가정용))에도 포함되어 있기 때문입니다.</p>
+
+<h2>해결책: Cortex Search 연동</h2>
+
+<p><strong>Cortex Search</strong>는 Snowflake에서 제공하는 저지연 시맨틱(의미 기반) 검색 서비스입니다. Cortex Analyst의 Semantic View에 Cortex Search Service를 연결하면, 사용자 질의에서 언급된 상품명이나 카테고리를 <strong>fuzzy matching</strong>으로 정확하게 찾아낼 수 있습니다.</p>
+
+<div class="highlight-box">
+<strong>이 글에서 구축하는 것:</strong>
+<ul style="margin-bottom:0">
+<li>식품회사 3계층 상품 분류 + 매출 샘플 데이터</li>
+<li>상품명/카테고리에 대한 Cortex Search Service</li>
+<li>Search 연동된 Semantic View + Custom Instructions</li>
+<li>Intelligence Agent 연동 및 테스트</li>
+</ul>
+</div>
+
+<h2>아키텍처 개요</h2>
+
+<pre><code>사용자 질의: "갓김치 매출 분석해줘"
+       |
+       v
+┌─────────────────────────────┐
+│   Intelligence Agent        │
+│   (자연어 이해 & 응답 생성)    │
+└──────────────┬──────────────┘
+               |
+               v
+┌─────────────────────────────┐
+│   Cortex Analyst            │
+│   (SQL 생성 엔진)            │
+│                             │
+│  ┌────────────────────────┐ │
+│  │ Cortex Search Service  │ │
+│  │ "갓김치" → CATEGORY_L2 │ │
+│  │  = '갓김치' 매칭       │ │
+│  └────────────────────────┘ │
+│                             │
+│  → SELECT ... WHERE         │
+│    CATEGORY_L2 = '갓김치'   │
+└──────────────┬──────────────┘
+               |
+               v
+┌─────────────────────────────┐
+│   Snowflake Tables          │
+│   (DAILY_SALES +            │
+│    PRODUCT_HIERARCHY)       │
+└─────────────────────────────┘</code></pre>
+
+<hr>
+
+<h1>2. 사전 준비사항</h1>
+
+<h3>필요한 권한</h3>
+<pre><code>-- ACCOUNTADMIN 또는 다음 권한이 필요합니다:
+-- CREATE DATABASE, CREATE SCHEMA
+-- CREATE TABLE, CREATE VIEW
+-- CREATE CORTEX SEARCH SERVICE
+-- CREATE SEMANTIC VIEW
+-- CREATE AGENT</code></pre>
+
+<h3>필요한 Snowflake 기능</h3>
+<ul>
+<li>Cortex AI 기능 활성화 (Trial/Enterprise 계정)</li>
+<li>Snowsight UI 접근</li>
+<li>Cross-Region LLM 활성화 (선택사항)</li>
+</ul>
+
+<h3>사전 설정</h3>
+<pre><code>USE ROLE ACCOUNTADMIN;
+
+-- Cross-Region LLM 활성화 (모든 region에서 접근 허용)
+ALTER ACCOUNT SET CORTEX_ENABLED_CROSS_REGION = 'ANY_REGION';</code></pre>
+
+<hr>
+
+<h1>3. Step 1 — 샘플 데이터 준비</h1>
+
+<h2>3.1 데이터베이스 및 스키마 생성</h2>
+
+<pre><code>-- 식품 분석용 데이터베이스 생성
+CREATE DATABASE IF NOT EXISTS FOOD_ANALYTICS;
+USE DATABASE FOOD_ANALYTICS;
+
+CREATE SCHEMA IF NOT EXISTS RAW;        -- 원천 데이터
+CREATE SCHEMA IF NOT EXISTS ANALYTICS;  -- 분석용 뷰/에이전트</code></pre>
+
+<h2>3.2 상품 계층 분류 테이블 생성</h2>
+
+<p>3계층 구조의 상품 분류 테이블을 만듭니다. 실제 식품회사의 상품 마스터를 모사한 구조입니다.</p>
+
+<pre><code>CREATE OR REPLACE TABLE FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY (
+    PRODUCT_ID NUMBER AUTOINCREMENT PRIMARY KEY,
+    PRODUCT_NAME VARCHAR(200),    -- 상품명 (예: 종가집 갓김치 500g)
+    CATEGORY_L1 VARCHAR(100),     -- 1계층 대분류
+    CATEGORY_L2 VARCHAR(100),     -- 2계층 중분류
+    CATEGORY_L3 VARCHAR(200),     -- 3계층 소분류
+    BRAND VARCHAR(100),           -- 브랜드
+    UNIT_PRICE NUMBER(10,0)       -- 단가 (원)
+);</code></pre>
+
+<h2>3.3 상품 데이터 삽입</h2>
+
+<p>5개 대분류, 17개 중분류, 51개 소분류 상품을 삽입합니다.</p>
+
+<pre><code>-- 김치류 상품 (20개)
+INSERT INTO FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY 
+  (PRODUCT_NAME, CATEGORY_L1, CATEGORY_L2, CATEGORY_L3, BRAND, UNIT_PRICE) 
+VALUES
+-- 김치류 > 배추김치
+('종가집 포기김치 3kg', '김치류', '배추김치', '포기김치(가정용)', '종가집', 25000),
+('종가집 포기김치 10kg', '김치류', '배추김치', '포기김치(업소용)', '종가집', 65000),
+('비비고 맛김치 1kg', '김치류', '배추김치', '맛김치(가정용)', '비비고', 12000),
+('비비고 맛김치 5kg', '김치류', '배추김치', '맛김치(업소용)', '비비고', 45000),
+('하선정 포기김치 2kg', '김치류', '배추김치', '포기김치(가정용)', '하선정', 22000),
+('하선정 프리미엄 포기김치 2kg', '김치류', '배추김치', '포기김치(프리미엄)', '하선정', 38000),
+-- 김치류 > 갓김치 ← 핵심 데모 대상
+('종가집 갓김치 500g', '김치류', '갓김치', '갓김치(가정용)', '종가집', 8500),
+('종가집 갓김치 3kg', '김치류', '갓김치', '갓김치(업소용)', '종가집', 35000),
+('비비고 갓김치 프리미엄 500g', '김치류', '갓김치', '갓김치(프리미엄)', '비비고', 12000),
+('하선정 갓김치 1kg', '김치류', '갓김치', '갓김치(가정용)', '하선정', 15000),
+-- 김치류 > 깍두기
+('종가집 깍두기 1kg', '김치류', '깍두기', '깍두기(가정용)', '종가집', 9000),
+('비비고 깍두기 500g', '김치류', '깍두기', '깍두기(가정용)', '비비고', 6500),
+('종가집 깍두기 5kg', '김치류', '깍두기', '깍두기(업소용)', '종가집', 32000),
+-- ... (열무김치, 파김치, 총각김치 등 추가)
+;
+
+-- 장류, 음료류, 면류, 간식류도 동일한 패턴으로 삽입
+-- (전체 스크립트는 부록 참조)</code></pre>
+
+<p><<스크린샷: 상품 계층 데이터 확인 쿼리 결과>></p>
+
+<h2>3.4 매출 데이터 생성</h2>
+
+<pre><code>-- 일별 매출 테이블
+CREATE OR REPLACE TABLE FOOD_ANALYTICS.RAW.DAILY_SALES (
+    SALE_ID NUMBER AUTOINCREMENT PRIMARY KEY,
+    SALE_DATE DATE,
+    PRODUCT_ID NUMBER REFERENCES FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY(PRODUCT_ID),
+    STORE_TYPE VARCHAR(50),     -- 대형마트/편의점/온라인/백화점/전통시장
+    REGION VARCHAR(50),         -- 서울/경기/부산/대구/인천/광주/대전/울산
+    QUANTITY_SOLD NUMBER,
+    SALE_AMOUNT NUMBER(12,0)
+);
+
+-- 2023~2024년 2년치 매출 데이터 생성 (약 45,000건)
+INSERT INTO FOOD_ANALYTICS.RAW.DAILY_SALES 
+  (SALE_DATE, PRODUCT_ID, STORE_TYPE, REGION, QUANTITY_SOLD, SALE_AMOUNT)
+WITH date_range AS (
+    SELECT DATEADD(day, seq4(), '2023-01-01')::DATE AS sale_date
+    FROM TABLE(GENERATOR(ROWCOUNT => 730))
+),
+products AS (
+    SELECT PRODUCT_ID, UNIT_PRICE, CATEGORY_L1 
+    FROM FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY
+),
+store_types AS (
+    SELECT column1 AS store_type 
+    FROM VALUES ('대형마트'),('편의점'),('온라인'),('백화점'),('전통시장')
+),
+regions AS (
+    SELECT column1 AS region 
+    FROM VALUES ('서울'),('경기'),('부산'),('대구'),('인천'),('광주'),('대전'),('울산')
+),
+base AS (
+    SELECT d.sale_date, p.PRODUCT_ID, p.UNIT_PRICE, p.CATEGORY_L1,
+           s.store_type, r.region
+    FROM date_range d
+    CROSS JOIN products p
+    CROSS JOIN store_types s
+    CROSS JOIN regions r
+    WHERE UNIFORM(0::FLOAT, 1::FLOAT, RANDOM()) < 0.03
+)
+SELECT sale_date, PRODUCT_ID, store_type, region,
+    GREATEST(1, ROUND(UNIFORM(1, 50, RANDOM()) * 
+        CASE WHEN store_type = '대형마트' THEN 2.0
+             WHEN store_type = '온라인' THEN 1.5
+             WHEN store_type = '편의점' THEN 0.5
+             ELSE 1.0 END)) AS quantity_sold,
+    GREATEST(1, ROUND(UNIFORM(1, 50, RANDOM()) * 
+        CASE WHEN store_type = '대형마트' THEN 2.0
+             WHEN store_type = '온라인' THEN 1.5
+             WHEN store_type = '편의점' THEN 0.5
+             ELSE 1.0 END)) * UNIT_PRICE AS sale_amount
+FROM base;</code></pre>
+
+<h2>3.5 데이터 확인</h2>
+
+<pre><code>-- 갓김치 매출 데이터 확인
+SELECT CATEGORY_L2, CATEGORY_L3, 
+       COUNT(*) AS sales_count, 
+       SUM(SALE_AMOUNT) AS total_sales
+FROM FOOD_ANALYTICS.RAW.DAILY_SALES s
+JOIN FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY p ON s.PRODUCT_ID = p.PRODUCT_ID
+WHERE CATEGORY_L2 = '갓김치'
+GROUP BY CATEGORY_L2, CATEGORY_L3
+ORDER BY total_sales DESC;</code></pre>
+
+<p><<스크린샷: 갓김치 계층별 매출 확인 결과>></p>
+
+<hr>
+
+<h1>4. Step 2 — Cortex Search Service 생성</h1>
+
+<p>Cortex Search Service는 고카디널리티(값의 종류가 많은) 차원에서 사용자 질의를 정확한 리터럴 값으로 매칭해주는 역할을 합니다.</p>
+
+<h2>4.1 왜 Cortex Search가 필요한가?</h2>
+
+<p>Semantic View에서 차원(dimension)의 값을 매칭하는 방법은 두 가지입니다:</p>
+
+<pre><code>방법                    | 적합한 경우              | 예시
+────────────────────────|─────────────────────────|────────────────────────────────────
+VALUES (sample values)  | 카디널리티 낮음 (10개↓)  | CATEGORY_L1: 김치류, 장류, 음료류...
+CORTEX SEARCH SERVICE   | 카디널리티 높음 (10개↑)  | PRODUCT_NAME: 51개, CATEGORY_L2: 17개</code></pre>
+
+<p>우리의 경우 상품명(51개)과 중분류(17개)는 카디널리티가 높아 Search Service가 적합합니다.</p>
+
+<h2>4.2 Search Service 생성</h2>
+
+<p>각 계층별로 독립적인 Search Service를 생성합니다:</p>
+
+<pre><code>-- 2계층(중분류) 검색 서비스
+CREATE OR REPLACE CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L2_SEARCH
+  ON CATEGORY_L2
+  WAREHOUSE = COMPUTE_WH
+  TARGET_LAG = '1 hour'
+  AS (
+    SELECT DISTINCT CATEGORY_L2 
+    FROM FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY
+  );
+
+-- 3계층(소분류) 검색 서비스
+CREATE OR REPLACE CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L3_SEARCH
+  ON CATEGORY_L3
+  WAREHOUSE = COMPUTE_WH
+  TARGET_LAG = '1 hour'
+  AS (
+    SELECT DISTINCT CATEGORY_L3 
+    FROM FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY
+  );
+
+-- 상품명 검색 서비스
+CREATE OR REPLACE CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.PRODUCT_NAME_SEARCH
+  ON PRODUCT_NAME
+  WAREHOUSE = COMPUTE_WH
+  TARGET_LAG = '1 hour'
+  AS (
+    SELECT DISTINCT PRODUCT_NAME 
+    FROM FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY
+  );</code></pre>
+
+<p><<스크린샷: Cortex Search Service 생성 완료>></p>
+
+<div class="highlight-box">
+<strong>핵심 포인트:</strong> <code>TARGET_LAG = '1 hour'</code>는 원본 데이터가 변경된 후 최대 1시간 내에 Search 인덱스가 갱신된다는 의미입니다. 상품 마스터가 자주 변경되지 않는 경우 적절한 설정입니다.
+</div>
+
+<hr>
+
+<h1>5. Step 3 — Semantic View 생성 (Cortex Search 연동)</h1>
+
+<p>이제 핵심 단계입니다. Semantic View를 생성하면서 <strong><code>WITH CORTEX SEARCH SERVICE</code></strong> 절을 사용하여 각 차원에 Search Service를 연결합니다.</p>
+
+<h2>5.1 Semantic View DDL</h2>
+
+<pre><code>CREATE OR REPLACE SEMANTIC VIEW FOOD_ANALYTICS.ANALYTICS.FOOD_SALES_SV
+
+  TABLES (
+    daily_sales AS FOOD_ANALYTICS.RAW.DAILY_SALES
+      PRIMARY KEY (SALE_ID)
+      COMMENT = '일별 매출 트랜잭션 데이터',
+    product_hierarchy AS FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY
+      PRIMARY KEY (PRODUCT_ID)
+      COMMENT = '3계층 상품 분류 체계'
+  )
+
+  RELATIONSHIPS (
+    sales_to_product AS
+      daily_sales (PRODUCT_ID) REFERENCES product_hierarchy
+  )
+
+  FACTS (
+    daily_sales.sale_quantity AS QUANTITY_SOLD,
+    daily_sales.sale_amount_raw AS SALE_AMOUNT
+  )
+
+  DIMENSIONS (
+    daily_sales.sale_date AS SALE_DATE,
+    daily_sales.store_type AS STORE_TYPE,
+    daily_sales.region AS REGION,
+    -- ★ Cortex Search 연동 차원들
+    product_hierarchy.product_name AS PRODUCT_NAME
+      WITH CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.PRODUCT_NAME_SEARCH,
+    product_hierarchy.category_l1 AS CATEGORY_L1,
+    product_hierarchy.category_l2 AS CATEGORY_L2
+      WITH CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L2_SEARCH,
+    product_hierarchy.category_l3 AS CATEGORY_L3
+      WITH CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L3_SEARCH,
+    product_hierarchy.brand AS BRAND
+  )
+
+  METRICS (
+    daily_sales.total_sales AS SUM(daily_sales.sale_amount_raw)
+      COMMENT = '총 매출액 (원)',
+    daily_sales.total_quantity AS SUM(daily_sales.sale_quantity)
+      COMMENT = '총 판매 수량',
+    daily_sales.order_count AS COUNT(SALE_ID)
+      COMMENT = '주문 건수',
+    daily_sales.avg_sale_amount AS AVG(daily_sales.sale_amount_raw)
+      COMMENT = '평균 주문 금액'
+  )
+
+  COMMENT = '식품회사 매출 분석 - Cortex Search 연동'
+
+  AI_SQL_GENERATION '## 상품 계층 구조
+이 데이터는 3계층 상품 분류 체계를 사용합니다:
+- 1계층(CATEGORY_L1): 대분류 (김치류, 장류, 음료류, 면류, 간식류)
+- 2계층(CATEGORY_L2): 중분류 (배추김치, 갓김치, 깍두기, 된장, 라면 등)
+- 3계층(CATEGORY_L3): 소분류 (갓김치(가정용), 갓김치(업소용) 등)
+
+## 분석 규칙
+- 사용자가 특정 상품군을 언급하면 해당 계층의 모든 하위 상품을 포함하여 분석
+- 예: 갓김치 매출 -> CATEGORY_L2 = 갓김치인 모든 상품 포함
+- 예: 김치류 매출 -> CATEGORY_L1 = 김치류인 모든 상품 포함
+- 모든 금액은 원(KRW) 단위
+- 소수점은 반올림하여 정수로 표시';</code></pre>
+
+<p><<스크린샷: Semantic View 생성 완료>></p>
+
+<h2>5.2 핵심 문법 설명</h2>
+
+<p>여기서 가장 중요한 부분은 <code>WITH CORTEX SEARCH SERVICE</code> 절입니다:</p>
+
+<pre><code>product_hierarchy.category_l2 AS CATEGORY_L2
+  WITH CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L2_SEARCH</code></pre>
+
+<p>이 설정이 의미하는 것:</p>
+<ol>
+<li>사용자가 "갓김치"라고 질의하면</li>
+<li>Cortex Analyst가 SQL을 생성하기 <strong>전에</strong> Search Service를 호출</li>
+<li>Search Service가 "갓김치" → <code>CATEGORY_L2 = '갓김치'</code> 매칭 결과 반환</li>
+<li>Analyst가 이 리터럴 값을 사용하여 정확한 SQL 생성</li>
+</ol>
+
+<div class="warning-box">
+<strong>주의:</strong> <code>CATEGORY_L1</code>처럼 값이 5개뿐인 차원에는 Search Service 대신 Semantic View 내 comment에서 가능한 값을 명시하는 것으로 충분합니다. Search Service는 고카디널리티 차원에 사용하세요.
+</div>
+
+<h2>5.3 AI_SQL_GENERATION (Custom Instructions)</h2>
+
+<p><code>AI_SQL_GENERATION</code> 절은 Cortex Analyst가 SQL을 생성할 때 참고하는 규칙을 정의합니다. 여기서 상품 계층 구조와 분석 규칙을 명시하면, Analyst가 "갓김치"를 2계층으로 인식하고 하위 상품 전체를 포함하는 SQL을 생성합니다.</p>
+
+<hr>
+
+<h1>6. Step 4 — Before vs After 비교 테스트</h1>
+
+<h2>6.1 Cortex Analyst Playground에서 테스트</h2>
+
+<p>Snowsight에서 <strong>AI & ML > Cortex Analyst</strong>로 이동하여 방금 만든 <code>FOOD_SALES_SV</code>를 선택하고, Playground에서 테스트합니다.</p>
+
+<p><<스크린샷: Cortex Analyst Playground 진입>></p>
+
+<h2>6.2 Search 연동 전 (Before)</h2>
+
+<p>만약 Cortex Search Service를 연동하지 않은 Semantic View라면, "갓김치"라는 질의에 대해:</p>
+
+<ul>
+<li>LIKE '%갓김치%' 같은 부정확한 검색을 시도하거나</li>
+<li>"해당 값을 찾을 수 없습니다"라는 에러를 반환하거나</li>
+<li>CATEGORY_L3의 "갓김치(가정용)"만 매칭하여 불완전한 결과를 제공</li>
+</ul>
+
+<p><<스크린샷: Search 미연동 시 부정확한 응답 예시>></p>
+
+<h2>6.3 Search 연동 후 (After)</h2>
+
+<p>질문:</p>
+<pre><code>갓김치 매출 분석해줘</code></pre>
+
+<p>Cortex Analyst가 생성하는 SQL:</p>
+
+<pre><code>SELECT
+  product_hierarchy.CATEGORY_L2,
+  product_hierarchy.CATEGORY_L3,
+  SUM(daily_sales.SALE_AMOUNT) AS total_sales,
+  SUM(daily_sales.QUANTITY_SOLD) AS total_quantity,
+  COUNT(daily_sales.SALE_ID) AS order_count
+FROM FOOD_ANALYTICS.RAW.DAILY_SALES AS daily_sales
+JOIN FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY AS product_hierarchy
+  ON daily_sales.PRODUCT_ID = product_hierarchy.PRODUCT_ID
+WHERE product_hierarchy.CATEGORY_L2 = '갓김치'
+GROUP BY product_hierarchy.CATEGORY_L2, product_hierarchy.CATEGORY_L3
+ORDER BY total_sales DESC
+/* Generated by Cortex Analyst */</code></pre>
+
+<p><<스크린샷: 갓김치 매출 분석 정확한 결과>></p>
+
+<div class="highlight-box">
+<strong>핵심:</strong> Cortex Search가 "갓김치"를 CATEGORY_L2 차원의 정확한 리터럴 값 <code>'갓김치'</code>로 매칭했기 때문에, SQL에서 <code>WHERE CATEGORY_L2 = '갓김치'</code>라는 정확한 필터가 생성되었습니다.
+</div>
+
+<h2>6.4 추가 테스트 케이스</h2>
+
+<h3>테스트 2: 브랜드 + 상품명 조합</h3>
+<pre><code>종가집 깍두기의 월별 매출 추이를 보여줘</code></pre>
+
+<p>Cortex Analyst가 "종가집"을 BRAND로, "깍두기"를 CATEGORY_L2로 각각 분리하여 <code>WHERE brand = '종가집' AND category_l2 = '깍두기'</code> 조건을 생성합니다. 여러 차원을 조합하여 정확한 필터링을 수행하는 케이스입니다.</p>
+
+<p><<스크린샷: 종가집 깍두기 월별 매출 추이>></p>
+
+<h3>테스트 3: 대분류 분석</h3>
+<pre><code>2024년 김치류 vs 장류 매출 비교</code></pre>
+
+<p>CATEGORY_L1은 카디널리티가 낮아 Search Service 없이도 매칭되지만, AI_SQL_GENERATION의 규칙에 따라 정확한 비교 분석 SQL이 생성됩니다.</p>
+
+<p><<스크린샷: 김치류 vs 장류 매출 비교>></p>
+
+<h3>테스트 4: 채널별 분석</h3>
+<pre><code>온라인에서 갓김치(프리미엄) 매출은 얼마야?</code></pre>
+
+<p>Search Service가 "갓김치(프리미엄)"을 CATEGORY_L3의 정확한 값으로 매칭합니다.</p>
+
+<p><<스크린샷: 온라인 갓김치 프리미엄 매출>></p>
+
+<hr>
+
+<h1>7. Step 5 — Intelligence Agent 연동</h1>
+
+<p>마지막으로 Semantic View를 Intelligence Agent에 연결하여 대화형 분석을 구현합니다.</p>
+
+<h2>7.1 Agent 생성 (SQL)</h2>
+
+<pre><code>CREATE OR REPLACE AGENT FOOD_ANALYTICS.ANALYTICS.FOOD_SALES_AGENT
+  COMMENT = '식품회사 매출 분석 에이전트'
+  FROM SPECIFICATION
+  $$
+  instructions:
+    response: "한국어로 응답합니다. 매출 분석 결과를 요약하여 제공하며, 
+               상품 계층 구조를 고려하여 분석합니다."
+    orchestration: "사용자가 상품명이나 카테고리를 언급하면 
+                    Cortex Analyst 도구를 사용하여 매출 데이터를 분석합니다."
+    sample_questions:
+      - question: "갓김치 매출 분석해줘"
+      - question: "2024년 김치류 월별 매출 추이를 보여줘"
+      - question: "온라인 채널에서 가장 많이 팔린 상품은?"
+
+  tools:
+    - tool_spec:
+        type: "cortex_analyst_text_to_sql"
+        name: "FoodSalesAnalyst"
+        description: "식품회사 매출 데이터를 자연어로 분석합니다. 
+                      3계층 상품 분류와 채널별, 지역별 매출을 조회합니다."
+
+  tool_resources:
+    FoodSalesAnalyst:
+      semantic_view: "FOOD_ANALYTICS.ANALYTICS.FOOD_SALES_SV"
+  $$;</code></pre>
+
+<h2>7.2 UI에서 Agent 생성 (대안)</h2>
+
+<p>Snowsight에서도 동일하게 생성할 수 있습니다:</p>
+
+<ol>
+<li><strong>AI & ML > Agents</strong> 메뉴 이동</li>
+<li><strong>Create agent</strong> 클릭</li>
+<li>Database/Schema: <code>FOOD_ANALYTICS.ANALYTICS</code></li>
+<li>Agent name: <code>FOOD_SALES_AGENT</code></li>
+<li>Tools 탭에서 Cortex Analyst의 +Add 클릭</li>
+<li><code>FOOD_ANALYTICS.ANALYTICS.FOOD_SALES_SV</code> 선택</li>
+<li>Save</li>
+</ol>
+
+<p><<스크린샷: Agent 생성 UI>></p>
+
+<h2>7.3 Intelligence (CoWork)에서 테스트</h2>
+
+<p><strong>AI & ML > Snowflake Intelligence</strong>로 이동하여 Agent를 선택하고 테스트합니다.</p>
+
+<h3>테스트: "갓김치 매출 분석해줘"</h3>
+
+<p><<스크린샷: Intelligence에서 갓김치 매출 분석 결과>></p>
+
+<p>Agent가 다음과 같이 동작합니다:</p>
+<ol>
+<li>사용자 질문 분석: "갓김치"가 상품 카테고리임을 인식</li>
+<li>Cortex Analyst 도구 호출</li>
+<li>Cortex Search가 "갓김치" → <code>CATEGORY_L2 = '갓김치'</code> 매칭</li>
+<li>SQL 생성 및 실행</li>
+<li>결과를 한국어로 요약하여 응답</li>
+</ol>
+
+<h3>테스트: "갓김치(가정용)과 갓김치(업소용) 매출 비교해줘"</h3>
+
+<p><<스크린샷: 소분류 간 비교 분석 결과>></p>
+
+<p>Search Service가 각각을 CATEGORY_L3의 정확한 값으로 매칭하여 비교 분석을 수행합니다.</p>
+
+<hr>
+
+<h1>8. 마무리</h1>
+
+<h2>구축 완료 요약</h2>
+
+<pre><code>구성 요소           | 이름                              | 역할
+────────────────────|──────────────────────────────────|─────────────────────────
+Database            | FOOD_ANALYTICS                   | 식품회사 분석 플랫폼
+Tables              | PRODUCT_HIERARCHY, DAILY_SALES   | 상품 마스터 + 매출 데이터
+Search Service (x3) | CATEGORY_L2/L3, PRODUCT_NAME     | 상품명/카테고리 fuzzy matching
+Semantic View       | FOOD_SALES_SV                    | Search 연동 분석 뷰
+Agent               | FOOD_SALES_AGENT                 | 대화형 분석 인터페이스</code></pre>
+
+<h2>핵심 성과: Before vs After</h2>
+
+<pre><code>                 | Before (Search 미연동)       | After (Search 연동)
+─────────────────|─────────────────────────────|────────────────────────────────────
+"갓김치" 질의     | 매칭 실패 또는 LIKE 검색      | CATEGORY_L2 = '갓김치' 정확 매칭
+계층 인식         | 어떤 계층인지 모름            | 2계층임을 자동 식별
+하위 상품 포함    | 일부만 포함하거나 누락         | 가정용/업소용/프리미엄 전체 포함
+SQL 정확도       | 부정확한 LIKE 패턴            | 정확한 = 조건</code></pre>
+
+<h2>실무 적용 가이드</h2>
+
+<p><strong>1단계: 데이터 분석</strong></p>
+<ul>
+<li>어떤 차원이 고카디널리티인지 파악 (DISTINCT 값 10개 초과)</li>
+<li>사용자가 자주 질의하는 차원 식별</li>
+</ul>
+
+<p><strong>2단계: Search Service 설계</strong></p>
+<ul>
+<li>고카디널리티 차원별로 Search Service 생성</li>
+<li><code>TARGET_LAG</code>을 데이터 갱신 주기에 맞게 설정</li>
+</ul>
+
+<p><strong>3단계: Semantic View 연동</strong></p>
+<ul>
+<li><code>WITH CORTEX SEARCH SERVICE</code>로 차원에 연결</li>
+<li><code>AI_SQL_GENERATION</code>에 비즈니스 규칙 명시</li>
+</ul>
+
+<p><strong>4단계: 테스트 및 개선</strong></p>
+<ul>
+<li>실제 사용자 질의 패턴으로 테스트</li>
+<li>매칭 실패 시 Search Service 소스 쿼리 확장</li>
+<li>Verified Queries 추가로 정확도 향상</li>
+</ul>
+
+<h2>비용 고려사항</h2>
+
+<p>Cortex Search Service는 추가 스토리지와 컴퓨팅 비용이 발생합니다. 하지만:</p>
+<ul>
+<li>소수의 DISTINCT 값만 인덱싱하므로 스토리지 비용 최소</li>
+<li><code>TARGET_LAG</code>을 길게 설정하면 갱신 비용 절감</li>
+<li>분석 정확도 향상으로 인한 비즈니스 가치가 비용을 상쇄</li>
+</ul>
+
+<hr>
+
+<h2>부록: 전체 셋업 스크립트</h2>
+
+<p>이 블로그의 모든 SQL 스크립트를 한 번에 실행할 수 있는 전체 스크립트는 아래에서 확인하실 수 있습니다.</p>
+
+<p>아래 스크립트를 Snowflake 워크시트에 붙여넣어 한 번에 실행할 수 있습니다. 약 5분 소요됩니다.</p>
+
+<pre><code>-- ============================================
+-- 전체 셋업 스크립트
+-- Cortex Analyst + Cortex Search 연동 데모
+-- ============================================
+
+USE ROLE ACCOUNTADMIN;
+ALTER ACCOUNT SET CORTEX_ENABLED_CROSS_REGION = 'ANY_REGION';
+
+-- 1. 데이터베이스 및 스키마
+CREATE DATABASE IF NOT EXISTS FOOD_ANALYTICS;
+USE DATABASE FOOD_ANALYTICS;
+CREATE SCHEMA IF NOT EXISTS RAW;
+CREATE SCHEMA IF NOT EXISTS ANALYTICS;
+
+-- 2. 상품 계층 분류 테이블
+CREATE OR REPLACE TABLE FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY (
+    PRODUCT_ID NUMBER AUTOINCREMENT PRIMARY KEY,
+    PRODUCT_NAME VARCHAR(200),
+    CATEGORY_L1 VARCHAR(100),
+    CATEGORY_L2 VARCHAR(100),
+    CATEGORY_L3 VARCHAR(200),
+    BRAND VARCHAR(100),
+    UNIT_PRICE NUMBER(10,0)
+);
+
+-- 3. 상품 데이터 삽입
+INSERT INTO FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY 
+  (PRODUCT_NAME, CATEGORY_L1, CATEGORY_L2, CATEGORY_L3, BRAND, UNIT_PRICE) VALUES
+-- 김치류 > 배추김치
+('종가집 포기김치 3kg', '김치류', '배추김치', '포기김치(가정용)', '종가집', 25000),
+('종가집 포기김치 10kg', '김치류', '배추김치', '포기김치(업소용)', '종가집', 65000),
+('비비고 맛김치 1kg', '김치류', '배추김치', '맛김치(가정용)', '비비고', 12000),
+('비비고 맛김치 5kg', '김치류', '배추김치', '맛김치(업소용)', '비비고', 45000),
+('하선정 포기김치 2kg', '김치류', '배추김치', '포기김치(가정용)', '하선정', 22000),
+('하선정 프리미엄 포기김치 2kg', '김치류', '배추김치', '포기김치(프리미엄)', '하선정', 38000),
+-- 김치류 > 갓김치
+('종가집 갓김치 500g', '김치류', '갓김치', '갓김치(가정용)', '종가집', 8500),
+('종가집 갓김치 3kg', '김치류', '갓김치', '갓김치(업소용)', '종가집', 35000),
+('비비고 갓김치 프리미엄 500g', '김치류', '갓김치', '갓김치(프리미엄)', '비비고', 12000),
+('하선정 갓김치 1kg', '김치류', '갓김치', '갓김치(가정용)', '하선정', 15000),
+-- 김치류 > 깍두기
+('종가집 깍두기 1kg', '김치류', '깍두기', '깍두기(가정용)', '종가집', 9000),
+('비비고 깍두기 500g', '김치류', '깍두기', '깍두기(가정용)', '비비고', 6500),
+('종가집 깍두기 5kg', '김치류', '깍두기', '깍두기(업소용)', '종가집', 32000),
+-- 김치류 > 열무김치
+('종가집 열무김치 1kg', '김치류', '열무김치', '열무김치(가정용)', '종가집', 11000),
+('비비고 열무김치 500g', '김치류', '열무김치', '열무김치(가정용)', '비비고', 7500),
+('하선정 열무김치 3kg', '김치류', '열무김치', '열무김치(업소용)', '하선정', 28000),
+-- 김치류 > 파김치
+('종가집 파김치 500g', '김치류', '파김치', '파김치(가정용)', '종가집', 9500),
+('비비고 파김치 300g', '김치류', '파김치', '파김치(가정용)', '비비고', 7000),
+-- 김치류 > 총각김치
+('종가집 총각김치 1kg', '김치류', '총각김치', '총각김치(가정용)', '종가집', 12000),
+('하선정 총각김치 3kg', '김치류', '총각김치', '총각김치(업소용)', '하선정', 30000),
+-- 장류 > 된장
+('해찬들 재래식 된장 1kg', '장류', '된장', '된장(가정용)', '해찬들', 8000),
+('해찬들 된장 3kg', '장류', '된장', '된장(업소용)', '해찬들', 18000),
+('순창 전통 된장 500g', '장류', '된장', '된장(프리미엄)', '순창', 15000),
+-- 장류 > 고추장
+('해찬들 태양초 고추장 1kg', '장류', '고추장', '고추장(가정용)', '해찬들', 12000),
+('해찬들 고추장 3kg', '장류', '고추장', '고추장(업소용)', '해찬들', 28000),
+('순창 전통 고추장 500g', '장류', '고추장', '고추장(프리미엄)', '순창', 18000),
+-- 장류 > 간장
+('샘표 진간장 1L', '장류', '간장', '간장(가정용)', '샘표', 5500),
+('샘표 양조간장 1.8L', '장류', '간장', '간장(업소용)', '샘표', 9000),
+-- 장류 > 쌈장
+('해찬들 쌈장 500g', '장류', '쌈장', '쌈장(가정용)', '해찬들', 5000),
+('해찬들 쌈장 3kg', '장류', '쌈장', '쌈장(업소용)', '해찬들', 15000),
+-- 음료류 > 식혜
+('비락 식혜 238ml 캔', '음료류', '식혜', '식혜(캔)', '비락', 1200),
+('비락 식혜 1.5L', '음료류', '식혜', '식혜(대용량)', '비락', 3500),
+-- 음료류 > 수정과
+('비락 수정과 238ml', '음료류', '수정과', '수정과(캔)', '비락', 1200),
+('롯데 수정과 1.5L', '음료류', '수정과', '수정과(대용량)', '롯데', 3800),
+-- 음료류 > 매실음료
+('광동 매실음료 340ml', '음료류', '매실음료', '매실음료(병)', '광동', 2000),
+('웅진 매실 1L', '음료류', '매실음료', '매실음료(대용량)', '웅진', 4500),
+-- 음료류 > 유자차
+('꽃샘 유자차 1kg', '음료류', '유자차', '유자차(가정용)', '꽃샘', 9000),
+('꽃샘 유자차 2kg', '음료류', '유자차', '유자차(업소용)', '꽃샘', 15000),
+-- 면류 > 라면
+('농심 신라면 5입', '면류', '라면', '라면(봉지)', '농심', 4500),
+('농심 신라면 큰사발', '면류', '라면', '라면(용기)', '농심', 1500),
+('삼양 불닭볶음면 5입', '면류', '라면', '라면(봉지)', '삼양', 5000),
+-- 면류 > 냉면
+('풀무원 물냉면 2인', '면류', '냉면', '냉면(가정용)', '풀무원', 6500),
+('CJ 비빔냉면 4인', '면류', '냉면', '냉면(가정용)', 'CJ', 9000),
+-- 면류 > 쫄면
+('풀무원 쫄면 2인', '면류', '쫄면', '쫄면(가정용)', '풀무원', 5500),
+-- 간식류 > 떡볶이
+('CJ 밀떡볶이 2인', '간식류', '떡볶이', '떡볶이(가정용)', 'CJ', 4500),
+('오뚜기 컵떡볶이', '간식류', '떡볶이', '떡볶이(즉석)', '오뚜기', 2500),
+-- 간식류 > 만두
+('비비고 왕교자 420g', '간식류', '만두', '만두(가정용)', '비비고', 7500),
+('비비고 왕교자 1.05kg', '간식류', '만두', '만두(대용량)', '비비고', 14000),
+('풀무원 얇은피만두 400g', '간식류', '만두', '만두(가정용)', '풀무원', 6500),
+-- 간식류 > 호떡
+('CJ 꿀호떡 400g', '간식류', '호떡', '호떡(가정용)', 'CJ', 4000),
+('오뚜기 찹쌀호떡 360g', '간식류', '호떡', '호떡(가정용)', '오뚜기', 3800);
+
+-- 4. 매출 테이블
+CREATE OR REPLACE TABLE FOOD_ANALYTICS.RAW.DAILY_SALES (
+    SALE_ID NUMBER AUTOINCREMENT PRIMARY KEY,
+    SALE_DATE DATE,
+    PRODUCT_ID NUMBER REFERENCES FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY(PRODUCT_ID),
+    STORE_TYPE VARCHAR(50),
+    REGION VARCHAR(50),
+    QUANTITY_SOLD NUMBER,
+    SALE_AMOUNT NUMBER(12,0)
+);
+
+-- 5. 매출 데이터 생성 (2023~2024년, 약 45,000건)
+INSERT INTO FOOD_ANALYTICS.RAW.DAILY_SALES 
+  (SALE_DATE, PRODUCT_ID, STORE_TYPE, REGION, QUANTITY_SOLD, SALE_AMOUNT)
+WITH date_range AS (
+    SELECT DATEADD(day, seq4(), '2023-01-01')::DATE AS sale_date
+    FROM TABLE(GENERATOR(ROWCOUNT => 730))
+),
+products AS (
+    SELECT PRODUCT_ID, UNIT_PRICE, CATEGORY_L1 
+    FROM FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY
+),
+store_types AS (
+    SELECT column1 AS store_type 
+    FROM VALUES ('대형마트'),('편의점'),('온라인'),('백화점'),('전통시장')
+),
+regions AS (
+    SELECT column1 AS region 
+    FROM VALUES ('서울'),('경기'),('부산'),('대구'),('인천'),('광주'),('대전'),('울산')
+),
+base AS (
+    SELECT d.sale_date, p.PRODUCT_ID, p.UNIT_PRICE, p.CATEGORY_L1,
+           s.store_type, r.region
+    FROM date_range d
+    CROSS JOIN products p
+    CROSS JOIN store_types s
+    CROSS JOIN regions r
+    WHERE UNIFORM(0::FLOAT, 1::FLOAT, RANDOM()) &lt; 0.03
+)
+SELECT sale_date, PRODUCT_ID, store_type, region,
+    GREATEST(1, ROUND(UNIFORM(1, 50, RANDOM()) * 
+        CASE WHEN store_type = '대형마트' THEN 2.0
+             WHEN store_type = '온라인' THEN 1.5
+             WHEN store_type = '편의점' THEN 0.5
+             ELSE 1.0 END)) AS quantity_sold,
+    GREATEST(1, ROUND(UNIFORM(1, 50, RANDOM()) * 
+        CASE WHEN store_type = '대형마트' THEN 2.0
+             WHEN store_type = '온라인' THEN 1.5
+             WHEN store_type = '편의점' THEN 0.5
+             ELSE 1.0 END)) * UNIT_PRICE AS sale_amount
+FROM base;
+
+-- 6. Cortex Search Services
+CREATE OR REPLACE CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L2_SEARCH
+  ON CATEGORY_L2
+  WAREHOUSE = COMPUTE_WH
+  TARGET_LAG = '1 hour'
+  AS (SELECT DISTINCT CATEGORY_L2 FROM FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY);
+
+CREATE OR REPLACE CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L3_SEARCH
+  ON CATEGORY_L3
+  WAREHOUSE = COMPUTE_WH
+  TARGET_LAG = '1 hour'
+  AS (SELECT DISTINCT CATEGORY_L3 FROM FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY);
+
+CREATE OR REPLACE CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.PRODUCT_NAME_SEARCH
+  ON PRODUCT_NAME
+  WAREHOUSE = COMPUTE_WH
+  TARGET_LAG = '1 hour'
+  AS (SELECT DISTINCT PRODUCT_NAME FROM FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY);
+
+-- 7. Semantic View (Cortex Search 연동)
+CREATE OR REPLACE SEMANTIC VIEW FOOD_ANALYTICS.ANALYTICS.FOOD_SALES_SV
+  TABLES (
+    daily_sales AS FOOD_ANALYTICS.RAW.DAILY_SALES
+      PRIMARY KEY (SALE_ID)
+      COMMENT = '일별 매출 트랜잭션 데이터',
+    product_hierarchy AS FOOD_ANALYTICS.RAW.PRODUCT_HIERARCHY
+      PRIMARY KEY (PRODUCT_ID)
+      COMMENT = '3계층 상품 분류 체계'
+  )
+  RELATIONSHIPS (
+    sales_to_product AS
+      daily_sales (PRODUCT_ID) REFERENCES product_hierarchy
+  )
+  FACTS (
+    daily_sales.sale_quantity AS QUANTITY_SOLD,
+    daily_sales.sale_amount_raw AS SALE_AMOUNT
+  )
+  DIMENSIONS (
+    daily_sales.sale_date AS SALE_DATE
+      COMMENT = '매출 발생 일자',
+    daily_sales.store_type AS STORE_TYPE
+      COMMENT = '판매 채널. 가능한 값: 대형마트, 편의점, 온라인, 백화점, 전통시장',
+    daily_sales.region AS REGION
+      COMMENT = '판매 지역. 가능한 값: 서울, 경기, 부산, 대구, 인천, 광주, 대전, 울산',
+    product_hierarchy.product_name AS PRODUCT_NAME
+      WITH CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.PRODUCT_NAME_SEARCH,
+    product_hierarchy.category_l1 AS CATEGORY_L1
+      COMMENT = '1계층 대분류. 가능한 값: 김치류, 장류, 음료류, 면류, 간식류',
+    product_hierarchy.category_l2 AS CATEGORY_L2
+      WITH CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L2_SEARCH,
+    product_hierarchy.category_l3 AS CATEGORY_L3
+      WITH CORTEX SEARCH SERVICE FOOD_ANALYTICS.RAW.CATEGORY_L3_SEARCH,
+    product_hierarchy.brand AS BRAND
+      COMMENT = '브랜드명'
+  )
+  METRICS (
+    daily_sales.total_sales AS SUM(daily_sales.sale_amount_raw)
+      COMMENT = '총 매출액 (원)',
+    daily_sales.total_quantity AS SUM(daily_sales.sale_quantity)
+      COMMENT = '총 판매 수량',
+    daily_sales.order_count AS COUNT(SALE_ID)
+      COMMENT = '주문 건수',
+    daily_sales.avg_sale_amount AS AVG(daily_sales.sale_amount_raw)
+      COMMENT = '평균 주문 금액'
+  )
+  COMMENT = '식품회사 매출 분석용 Semantic View - Cortex Search 연동'
+  AI_SQL_GENERATION '## 상품 계층 구조
+이 데이터는 3계층 상품 분류 체계를 사용합니다:
+- 1계층(CATEGORY_L1): 대분류 (김치류, 장류, 음료류, 면류, 간식류)
+- 2계층(CATEGORY_L2): 중분류 (배추김치, 갓김치, 깍두기, 된장, 라면 등)
+- 3계층(CATEGORY_L3): 소분류 (갓김치(가정용), 갓김치(업소용), 갓김치(프리미엄) 등)
+
+## 판매 채널 (STORE_TYPE)
+가능한 값: 대형마트, 편의점, 온라인, 백화점, 전통시장
+
+## 판매 지역 (REGION)
+가능한 값: 서울, 경기, 부산, 대구, 인천, 광주, 대전, 울산
+
+## 분석 규칙
+- 사용자가 특정 상품군을 언급하면 해당 계층의 모든 하위 상품을 포함하여 분석
+- 예: 갓김치 매출 -> CATEGORY_L2 = 갓김치인 모든 상품 포함
+- 온라인 -> STORE_TYPE = 온라인
+- 모든 금액은 원(KRW) 단위
+- 소수점은 반올림하여 정수로 표시';
+
+-- 8. Intelligence Agent
+CREATE OR REPLACE AGENT FOOD_ANALYTICS.ANALYTICS.FOOD_SALES_AGENT
+  COMMENT = '식품회사 매출 분석 에이전트'
+  FROM SPECIFICATION
+  $$
+  instructions:
+    response: "한국어로 응답합니다. 매출 분석 결과를 요약하여 제공합니다."
+    orchestration: "사용자가 상품명이나 카테고리를 언급하면 Cortex Analyst를 사용합니다."
+    sample_questions:
+      - question: "갓김치 매출 분석해줘"
+      - question: "2024년 김치류 월별 매출 추이를 보여줘"
+      - question: "온라인 채널에서 가장 많이 팔린 상품은?"
+  tools:
+    - tool_spec:
+        type: "cortex_analyst_text_to_sql"
+        name: "FoodSalesAnalyst"
+        description: "식품회사 매출 데이터를 자연어로 분석합니다."
+  tool_resources:
+    FoodSalesAnalyst:
+      semantic_view: "FOOD_ANALYTICS.ANALYTICS.FOOD_SALES_SV"
+  $$;
+
+-- 완료! 
+-- Snowsight > AI &amp; ML > Snowflake Intelligence 에서 테스트하세요.</code></pre>
+
+<p>Happy Learning with Snowflake Intelligence!</p>
+
+</body>
+</html>
