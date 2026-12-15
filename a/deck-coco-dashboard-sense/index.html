@@ -170,6 +170,9 @@ html.static *,.thumb *{animation-duration:0s!important;animation-delay:0s!import
 [data-mod="core"] .next .no{width:44px;height:44px;border-radius:50%;background:var(--sf);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;margin-bottom:18px}
 [data-mod="core"] .next b{font-size:24px;display:block;margin-bottom:10px}
 [data-mod="core"] .next p{font-size:19px;line-height:1.55;color:var(--muted)}
+[data-mod="core"] .qa-only{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+[data-mod="core"] .qa-art{position:absolute;width:640px;height:640px;left:50%;top:50%;margin:-320px 0 0 -320px}
+[data-mod="core"] .qa-only h1{position:relative;font-size:150px;letter-spacing:-.02em;color:var(--sf-deep)}
 
 /* coco-bi 모듈 전용. 모든 선택자는 [data-mod="coco-bi"] 로 시작한다.
    JS가 켜는 상태: .lit(대화·단계), .on(타일), .wk(주 단위 전환), .off(권한 밖 행), .full(한도 도달) */
@@ -737,10 +740,14 @@ html.static *,.thumb *{animation-duration:0s!important;animation-delay:0s!import
   </div>
   <p class="foot">테이블 이름과 숫자는 가상 예시입니다. 에이전트(CoWork) 화면에서 찾은 문제도 피드백은 CoCo의 /context-builder로 넣습니다. 출처: docs.snowflake.com "Give feedback to Cortex Sense", "Inspect citations and verify answers" (2026-12-15 확인)</p>
 </section>
-<section data-sec="다음 단계" data-title="다음 단계" class="slide" id="core-next" data-mod="core">
-  <p class="kicker rise">다음 단계</p>
-  <h2 class="rise" style="--d:.1s">다음에 같이 할 일</h2>
-  <div class="next"><div class="panel rise" style="--d:0.35s"><div class="no">1</div><b>질문과 화면 받기</b><p>현업이 자주 묻는 질문 열 개와, 지금 가장 많이 보는 리포트 몇 개의 화면과 SQL을 받습니다.</p></div><div class="panel rise" style="--d:0.50s"><div class="no">2</div><b>도메인 하나 고르기</b><p>매출·재고처럼 정의가 비교적 정리된 도메인 하나로 시맨틱 뷰부터 만듭니다.</p></div><div class="panel rise" style="--d:0.65s"><div class="no">3</div><b>CoCo 파일럿 열기</b><p>파일럿 역할과 사용자별 하루 크레딧 한도를 걸고, 그 도메인으로 대시보드를 직접 만들어 봅니다.</p></div><div class="panel rise" style="--d:0.80s"><div class="no">4</div><b>Sense 소스 고르기</b><p>dbt, BI, 업무 문서 중 이미 정의가 들어 있는 곳을 골라 Cortex Sense 범위에 넣고 첫 빌드를 검증합니다.</p></div></div>
+<section data-sec="Q&amp;A" data-title="Q&amp;A" class="slide" id="core-qa" data-mod="core">
+  <div class="qa-only">
+    <svg class="qa-art" viewBox="0 0 700 700" aria-hidden="true">
+      <circle class="draw" style="--len:1900;--d:.2s" cx="350" cy="350" r="300" fill="none" stroke="var(--sf)" stroke-width="1.5" opacity=".35"/>
+      <circle class="draw" style="--len:1400;--d:.4s" cx="350" cy="350" r="220" fill="none" stroke="var(--sf)" stroke-width="1.5" opacity=".5"/>
+    </svg>
+    <h1 class="pop" style="--d:.3s">Q&amp;A</h1>
+  </div>
 </section>
   <nav class="nav" aria-label="슬라이드 이동">
     <span class="count" id="count"></span>
